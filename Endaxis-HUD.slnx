@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Endaxis.Hud.Cli/Endaxis.Hud.Cli.csproj" />
+    <Project Path="src/Endaxis.Hud.Core/Endaxis.Hud.Core.csproj" />
+    <Project Path="src/Endaxis.Hud.Desktop/Endaxis.Hud.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Endaxis.Hud.Core.Tests/Endaxis.Hud.Core.Tests.csproj" />
+    <Project Path="tests/Endaxis.Hud.Desktop.Tests/Endaxis.Hud.Desktop.Tests.csproj" />
+  </Folder>
+</Solution>

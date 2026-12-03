@@ -1,0 +1,141 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Endaxis.Hud.Desktop.HudWindow"
+        Title="Endaxis HUD" Width="720" MinWidth="520" MinHeight="140" SizeToContent="Height"
+        CanResize="True" Topmost="True" WindowStartupLocation="CenterScreen"
+        WindowDecorations="None" Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <Window.Styles>
+    <Style Selector="Button">
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </Window.Styles>
+  <Border x:Name="HudSurface" Margin="6" Background="#F222252A" BorderBrush="#FF454A51"
+          BorderThickness="1" CornerRadius="9" ClipToBounds="True">
+    <StackPanel x:Name="HudContent">
+      <Grid x:Name="DragHandle" ColumnDefinitions="*,Auto" Background="#142F3A43" Margin="1,1,1,0">
+        <TextBlock x:Name="PlanName" Margin="13,9,7,8" VerticalAlignment="Center"
+                   AutomationProperties.AutomationId="HudPlanName"
+                   FontSize="12" Foreground="#FFBFC5CF" />
+        <Button Grid.Column="1" x:Name="CloseButton" Margin="0,3,4,3" Content="关闭"
+                AutomationProperties.AutomationId="HudClose" />
+      </Grid>
+      <Grid x:Name="PlaybackSummary" Margin="14,13,14,11" ColumnDefinitions="Auto,Auto,*,Auto">
+        <Image x:Name="OperatorAvatar" Width="38" Height="38" Stretch="Uniform"
+               Margin="0,0,6,0" IsVisible="False" />
+        <Image Grid.Column="1" x:Name="ActionIcon" Width="32" Height="32" Stretch="Uniform"
+               Margin="0,0,9,0" IsVisible="False" />
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+          <TextBlock x:Name="OperatorName" FontSize="12" Foreground="#FFBCC4CF" />
+          <TextBlock x:Name="ActionName" FontSize="18" FontWeight="SemiBold"
+                     AutomationProperties.AutomationId="HudActionName" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center" Spacing="2">
+          <TextBlock x:Name="ClockValue" Foreground="#FFFFD452" FontWeight="Bold"
+                     FontSize="19" HorizontalAlignment="Right" AutomationProperties.AutomationId="HudClock" />
+          <TextBlock x:Name="ClockLabel" FontSize="11" Foreground="#FFBCC4CF" HorizontalAlignment="Right" />
+          <TextBlock x:Name="TimelineStatus" FontSize="11" Foreground="#FFBCC4CF" HorizontalAlignment="Right" />
+        </StackPanel>
+      </Grid>
+      <TextBlock x:Name="RelatedActions" Margin="14,0,14,6" MinHeight="14"
+                 TextTrimming="CharacterEllipsis" FontSize="11" Foreground="#FFBCC4CF"
+                 AutomationProperties.AutomationId="HudRelatedActions" IsVisible="False" />
+      <Canvas x:Name="CueStrip" Margin="14,0,14,6" Height="66" ClipToBounds="True"
+              Background="Transparent" IsVisible="False">
+        <Border x:Name="CueGate" Width="1" Height="60" Background="#FFFFD452" IsHitTestVisible="False" />
+      </Canvas>
+      <StackPanel x:Name="ResourcesPanel" Margin="14,0,14,6" Spacing="4" IsVisible="False">
+        <WrapPanel x:Name="ResourceMeters" Orientation="Horizontal" />
+        <TextBlock x:Name="ResourceState" FontSize="11" Foreground="#FFBCC4CF" />
+        <WrapPanel x:Name="EnemyBuffs" Orientation="Horizontal" />
+      </StackPanel>
+      <TextBlock x:Name="Feedback" Margin="14,0,14,10" FontSize="11" Foreground="#FFBCC4CF"
+                 AutomationProperties.AutomationId="HudFeedback" />
+      <TextBlock x:Name="CountdownIndicator" Margin="14,0,14,8" FontSize="11" Foreground="#FFFFD452"
+                 IsVisible="False" />
+      <Border x:Name="ControlsPanel" Background="#4821252C" Padding="12,8" BorderBrush="#FF454A51"
+              BorderThickness="0,1,0,0">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="5">
+          <Button x:Name="OpenButton" Content="打开提示包" AutomationProperties.AutomationId="HudOpen" />
+          <Button x:Name="PlayButton" Content="播放" AutomationProperties.AutomationId="HudPlay" />
+          <Button x:Name="BackButton" Content="‹" AutomationProperties.Name="后退" />
+          <Button x:Name="ForwardButton" Content="›" AutomationProperties.Name="前进" />
+          <Button x:Name="ResetButton" Content="回到开头" AutomationProperties.AutomationId="HudReset" />
+          <Button x:Name="ModeButton" Content="定时" AutomationProperties.AutomationId="HudMode"
+                  ToolTip.Tip="切换定时播放与按键练习" />
+          <ComboBox x:Name="CueLabels" SelectedIndex="0" FontSize="12"
+                    AutomationProperties.Name="提示标签">
+            <ComboBoxItem>键盘键位</ComboBoxItem>
+            <ComboBoxItem>手柄键位</ComboBoxItem>
+            <ComboBoxItem>动作名称</ComboBoxItem>
+          </ComboBox>
+          <ComboBox x:Name="CueLayout" SelectedIndex="0" FontSize="12"
+                    AutomationProperties.Name="提示布局" ToolTip.Tip="练习模式固定使用单行">
+            <ComboBoxItem>单行</ComboBoxItem>
+            <ComboBoxItem>按干员分行</ComboBoxItem>
+          </ComboBox>
+          <Button x:Name="LockButton" Content="穿透" IsVisible="False"
+                  AutomationProperties.AutomationId="HudLock" ToolTip.Tip="Ctrl+Alt+O 恢复操作" />
+          <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="提示设置" />
+        </WrapPanel>
+      </Border>
+      <StackPanel x:Name="SettingsPanel" Margin="12,6,12,8" Spacing="5" IsVisible="False">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="5">
+          <StackPanel>
+            <TextBlock Text="预看时长（秒）" />
+            <NumericUpDown x:Name="AheadInput" Minimum="1" Maximum="10" Value="3" Increment="1" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="开播等待（秒）" />
+            <NumericUpDown x:Name="DelayInput" Minimum="0" Maximum="10" Value="2" Increment="0.5" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="匹配容差（秒）" />
+            <NumericUpDown x:Name="ToleranceInput" Minimum="0.05" Maximum="1" Value="0.25" Increment="0.05" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="背景不透明度" />
+            <NumericUpDown x:Name="OpacityInput" Minimum="0.2" Maximum="1" Value="1" Increment="0.05" />
+          </StackPanel>
+        </WrapPanel>
+        <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="5">
+          <CheckBox x:Name="BasicInput" IsChecked="True" Content="普通攻击类" />
+          <CheckBox x:Name="HeavyInput" IsChecked="True" Content="重击" />
+          <CheckBox x:Name="StatusInput" IsChecked="True" Content="动作状态效果" />
+          <CheckBox x:Name="CompactInput" Content="精简模式" />
+        </WrapPanel>
+        <TextBlock x:Name="ShortcutStatus" TextWrapping="Wrap" FontSize="11" Foreground="#FFFFD452" />
+        <Border x:Name="CountdownSettings" IsVisible="False" Margin="0,3,0,0" Padding="0,8,0,0"
+                BorderThickness="0,1,0,0" BorderBrush="#FF454A51">
+          <StackPanel Spacing="6">
+            <TextBlock Text="屏幕倒计时自动开播" FontSize="12" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="Auto,*">
+              <Border x:Name="CountdownPreviewBorder" IsVisible="False" Margin="0,0,10,0"
+                      Width="66" Height="34" BorderThickness="1" BorderBrush="#FF646C78">
+                <Image x:Name="CountdownPreview" Stretch="Uniform" />
+              </Border>
+              <TextBlock x:Name="CountdownStatus" Grid.Column="1" FontSize="12"
+                         Foreground="#FFBCC4CF" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Grid>
+            <TextBlock Text="实时识别时请让选区保持可见，避开 HUD 和其他窗口。" TextWrapping="Wrap"
+                       FontSize="11" Foreground="#FFBCC4CF" />
+            <WrapPanel ItemSpacing="6" LineSpacing="4">
+              <Button x:Name="CountdownSelectButton" Content="框选图样" />
+              <Button x:Name="CountdownArmButton" Content="布防" />
+              <Button x:Name="CountdownClearButton" Content="清除图样" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <Border x:Name="ResizeGrip" Width="18" Height="10" HorizontalAlignment="Right" Margin="0,0,3,1"
+              Background="Transparent" ToolTip.Tip="拖动调整浮窗大小">
+        <TextBlock Text="◢" FontSize="9" HorizontalAlignment="Right" Foreground="#FFBCC4CF" />
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

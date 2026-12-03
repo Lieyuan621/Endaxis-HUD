@@ -1,0 +1,28 @@
+{
+  "kind": "EndaxisHudPlan",
+  "schemaVersion": 1,
+  "name": "简短的练习轴",
+  "startMs": -1000,
+  "endMs": 2500,
+  "tracks": [
+    { "id": "alpha", "slot": 1, "name": "队员 A" },
+    { "id": "beta", "slot": 2, "name": "队员 B", "avatar": "assets/beta.webp" }
+  ],
+  "actions": [
+    { "id": "prepare", "trackId": "alpha", "type": "battleSkill", "name": "准备战技", "startMs": -500, "endMs": 0 },
+    { "id": "combo", "trackId": "beta", "type": "comboSkill", "name": "连携", "startMs": 400, "endMs": 850 },
+    { "id": "switch", "trackId": "beta", "type": "switch", "name": "切人", "startMs": 1050, "endMs": 1050 },
+    { "id": "attack", "trackId": "beta", "type": "basicAttack", "name": "普攻", "startMs": 1400, "endMs": 1800 },
+    { "id": "finish", "trackId": "beta", "type": "ultimate", "name": "终结技", "startMs": 2100, "endMs": 2500 }
+  ],
+  "resources": {
+    "skillPoints": {
+      "max": 300,
+      "points": [ { "timeMs": -1000, "value": 150 }, { "timeMs": -500, "value": 70 } ]
+    },
+    "ultimateEnergy": [
+      { "trackId": "beta", "max": 100, "points": [ { "timeMs": 0, "value": 100 }, { "timeMs": 2100, "value": 0 } ] }
+    ],
+    "comboWindows": [ { "trackId": "beta", "startMs": 0, "endMs": 1000 } ]
+  }
+}

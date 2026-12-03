@@ -1,0 +1,81 @@
+using Endaxis.Hud.Core;
+using Xunit;
+
+namespace Endaxis.Hud.Desktop.Tests;
+
+public sealed class LegacyHudRulesTests
+{
+    [Fact]
+    public void EnemyStateEndsInclusivelyOnlyForLifecycleTermination()
+    {
+        var buff = new HudEnemyBuff("a", "stack", "失衡", 100, 200, 1, EndReason: "stackChanged");
+        Assert.True(HudWindow.IsBuffPhaseVisible(buff, 199));
+        Assert.False(HudWindow.IsBuffPhaseVisible(buff, 200));
+        Assert.False(HudWindow.IsBuffPhaseVisible(buff with { EndReason = "targetChanged" }, 200));
+        Assert.True(HudWindow.IsBuffPhaseVisible(buff with { EndReason = "expired" }, 200));
+    }
+
+    [Fact]
+    public void ControllerUsesDifferentActionsWithAndWithoutLeftShoulder()
+    {
+        Assert.Equal(1 << (int)LegacyKey.Attack, WindowsGameInput.DecodeController(0x4000));
+        Assert.Equal(1 << (int)LegacyKey.Skill1, WindowsGameInput.DecodeController(0x4100));
+        Assert.Equal((1 << (int)LegacyKey.Switch2) | (1 << (int)LegacyKey.Combo),
+            WindowsGameInput.DecodeController(0x301));
+    }
+
+    [Fact]
+    public void DenseCueGroupKeepsItsCountWithoutAllocatingOneViewPerAction()
+    {
+        var actions = Enumerable.Range(0, 1000).Select(i =>
+            new HudAction($"cue:{i}", "a", "battleSkill", "战技", 1000, 1000)).ToArray();
+        var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 700);
+        Assert.Equal(actions.Length, frame.NextGroupCount);
+        Assert.Equal(4, frame.Cues.Count);
+    }
+
+    [Fact]
+    public void SkillTapUsesPressTimeAndHoldUsesTheThreshold()
+    {
+        var events = new List<LegacyHudInput>();
+        var input = new LegacyKeyboard(events.Add);
+        input.Set(LegacyKey.Skill2, true, 100);
+        input.Tick(299);
+        Assert.Empty(events);
+        input.Set(LegacyKey.Skill2, false, 299);
+        Assert.Equal(new LegacyHudInput(new(HudInputKind.BattleSkill, 2), 100), Assert.Single(events));
+
+        input.Set(LegacyKey.Skill4, true, 500);
+        input.Tick(750);
+        input.Set(LegacyKey.Skill4, false, 900);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(new LegacyHudInput(new(HudInputKind.Ultimate, 4), 700), events[1]);
+    }
+
+    [Fact]
+    public void TimedCuesPassThroughTheGateWhilePracticeCuesAreEvenlySpaced()
+    {
+        var plan = new HudPlan("test", 0, 5000, [new("a", 1, "A")],
+            [
+                new("one", "a", "battleSkill", "First", 1000, 1000),
+                new("same", "a", "comboSkill", "Same frame", 1000, 1000),
+                new("adjacent", "a", "ultimate", "Adjacent frame", 1033, 1033),
+                new("late", "a", "switch", "Later", 4000, 4000)
+            ], null);
+        var timeline = new LegacyCueTimeline(plan.Actions, plan.Actions);
+        var before = timeline.Project(HudPlaybackMode.Timed, 800, 0, 700);
+        var now = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 700);
+        Assert.Equal(now.GateX, now.Cues.Single(cue => cue.Action.Id == "one").CenterX);
+        Assert.Equal(now.GateX, now.Cues.Single(cue => cue.Action.Id == "same").CenterX);
+        Assert.True(before.Cues.Single(cue => cue.Action.Id == "one").CenterX > now.GateX);
+        Assert.Equal(["one", "same"], now.NextGroup.Select(cast => cast.Id));
+        var adjacent = timeline.Project(HudPlaybackMode.Timed, 1033, 0, 700);
+        Assert.Equal("adjacent", Assert.Single(adjacent.NextGroup).Id);
+
+        var practice = timeline.Project(HudPlaybackMode.Practice, 4000, 1, 700);
+        Assert.Equal(practice.GateX, practice.Cues.Single(cue => cue.Action.Id == "same").CenterX);
+        var ordered = practice.Cues.Select(cue => cue.CenterX).Order().ToArray();
+        Assert.Equal(ordered[1] - ordered[0], ordered[2] - ordered[1], 8);
+        Assert.Equal("same", Assert.Single(practice.NextGroup).Id);
+    }
+}
