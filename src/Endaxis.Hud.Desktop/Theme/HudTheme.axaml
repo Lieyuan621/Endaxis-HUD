@@ -1,0 +1,361 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <Color x:Key="HudPanelColor">#18181C</Color>
+    <Color x:Key="HudAccentColor">#FFD700</Color>
+    <SolidColorBrush x:Key="HudPanelBrush" Color="{StaticResource HudPanelColor}" />
+    <SolidColorBrush x:Key="HudAccentBrush" Color="{StaticResource HudAccentColor}" />
+    <SolidColorBrush x:Key="HudTextBrush" Color="#F0F0F0" />
+    <SolidColorBrush x:Key="HudInputBrush" Color="#1A1A1A" />
+    <SolidColorBrush x:Key="HudDividerBrush" Color="#29FFFFFF" />
+    <SolidColorBrush x:Key="HudHoverBorderBrush" Color="#42FFFFFF" />
+    <SolidColorBrush x:Key="HudMutedBrush" Color="#B8B8BA" />
+    <SolidColorBrush x:Key="HudChromeBrush" Color="{StaticResource HudPanelColor}" Opacity="0.94" />
+    <SolidColorBrush x:Key="HudButtonBrush" Color="#2E000000" />
+    <SolidColorBrush x:Key="HudHoverBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="HudPressedBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="HudSelectedBrush" Color="#26FFD700" />
+    <SolidColorBrush x:Key="HudSelectedHoverBrush" Color="#40FFD700" />
+    <SolidColorBrush x:Key="HudPrimaryTextBrush" Color="#F2DC87" />
+    <SolidColorBrush x:Key="HudPrimaryBorderBrush" Color="#94FFD700" />
+    <SolidColorBrush x:Key="HudDangerBrush" Color="#FF7875" />
+    <SolidColorBrush x:Key="HudDangerBorderBrush" Color="#8CFF4D4F" />
+    <SolidColorBrush x:Key="HudDangerFillBrush" Color="#1FFF4D4F" />
+    <SolidColorBrush x:Key="HudDangerHoverBrush" Color="#38FF4D4F" />
+    <SolidColorBrush x:Key="HudSuccessBrush" Color="#8DDB83" />
+    <SolidColorBrush x:Key="HudMeterBrush" Color="#A9BEC8" />
+    <SolidColorBrush x:Key="HudTrackCaptionBrush" Color="{StaticResource HudPanelColor}" Opacity="0.78" />
+    <SolidColorBrush x:Key="HudKeycapBackgroundBrush" Color="#3A3A3A" />
+    <SolidColorBrush x:Key="HudKeycapBorderBrush" Color="#888888" />
+    <SolidColorBrush x:Key="HudComboKeycapBackgroundBrush" Color="#463E16" />
+    <SolidColorBrush x:Key="HudSwitchKeycapBackgroundBrush" Color="#3D3649" />
+    <SolidColorBrush x:Key="HudSwitchKeycapAccentBrush" Color="#D3ADFF" />
+    <!-- Endaxis timeline action accents. -->
+    <SolidColorBrush x:Key="HudDiveAccentBrush" Color="#69C0FF" />
+    <SolidColorBrush x:Key="HudFinisherAccentBrush" Color="#A61D24" />
+    <SolidColorBrush x:Key="HudHeatBrush" Color="#FF7F50" />
+    <SolidColorBrush x:Key="HudElectricBrush" Color="#DDA0DD" />
+    <SolidColorBrush x:Key="HudCryoBrush" Color="#87CEFA" />
+    <SolidColorBrush x:Key="HudNatureBrush" Color="#90EE90" />
+    <SolidColorBrush x:Key="HudPhysicalBrush" Color="#C0C0C0" />
+
+    <x:Double x:Key="HudControlHeight">32</x:Double>
+    <x:Double x:Key="HudControlFontSize">13</x:Double>
+    <x:Double x:Key="HudCaptionSize">11</x:Double>
+    <Thickness x:Key="HudControlPadding">10,0</Thickness>
+
+    <!-- Paths from EaCloseIcon, EaChevronIcon and EaImportIcon. -->
+    <StreamGeometry x:Key="HudCloseIcon">M18 6 6 18M6 6l12 12</StreamGeometry>
+    <StreamGeometry x:Key="HudChevronIcon">M9 5l7 7-7 7</StreamGeometry>
+    <StreamGeometry x:Key="HudImportIcon">M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3</StreamGeometry>
+
+    <!-- Keep Fluent's keyboard and focus handling for the settings controls. -->
+    <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
+    <StaticResource x:Key="OverlayCornerRadius" ResourceKey="ControlCornerRadius" />
+    <StaticResource x:Key="ListBoxItemBackgroundPointerOver" ResourceKey="HudHoverBrush" />
+    <StaticResource x:Key="ListBoxItemBackgroundSelected" ResourceKey="HudSelectedBrush" />
+    <StaticResource x:Key="ListBoxItemBackgroundSelectedPointerOver" ResourceKey="HudSelectedHoverBrush" />
+    <StaticResource x:Key="TextControlBackground" ResourceKey="HudInputBrush" />
+    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="HudDividerBrush" />
+    <StaticResource x:Key="TextControlForeground" ResourceKey="HudTextBrush" />
+    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="HudHoverBorderBrush" />
+    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="HudAccentBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillUnchecked" ResourceKey="HudInputBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUnchecked" ResourceKey="HudHoverBorderBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" ResourceKey="HudTextBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="HudSelectedBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="HudSelectedHoverBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="HudSelectedHoverBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="HudPrimaryBorderBrush" />
+    <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="HudPrimaryBorderBrush" />
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="HudPrimaryTextBrush" />
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="HudAccentBrush" />
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="HudAccentBrush" />
+    <SolidColorBrush x:Key="ToolTipBackground" Color="#242428" />
+    <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="HudDividerBrush" />
+    <StaticResource x:Key="ToolTipForeground" ResourceKey="HudTextBrush" />
+
+    <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Foreground="{TemplateBinding Foreground}"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Content="{TemplateBinding Content}"
+                            RecognizesAccessKey="True" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <Style Selector=":is(Window)">
+    <Setter Property="Foreground" Value="{DynamicResource HudTextBrush}" />
+    <Setter Property="FontSize" Value="{DynamicResource HudControlFontSize}" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="MinHeight" Value="{DynamicResource HudControlHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource HudControlPadding}" />
+    <Setter Property="Background" Value="{DynamicResource HudButtonBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="Foreground" Value="{DynamicResource HudTextBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.hud-primary, Button.hud-selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudPrimaryBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource HudPrimaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.hud-primary">
+    <Setter Property="MinWidth" Value="64" />
+  </Style>
+  <Style Selector="Button.hud-danger">
+    <Setter Property="Background" Value="{DynamicResource HudDangerFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDangerBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource HudDangerBrush}" />
+  </Style>
+  <Style Selector="Button.hud-icon-button">
+    <Setter Property="Width" Value="{DynamicResource HudControlHeight}" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Button.hud-ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource HudMutedBrush}" />
+  </Style>
+  <Style Selector="Button.hud-selected">
+    <Setter Property="Background" Value="{DynamicResource HudSelectedBrush}" />
+  </Style>
+  <Style Selector="Button:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HudHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudHoverBorderBrush}" />
+  </Style>
+  <Style Selector="Button:pressed">
+    <Setter Property="Background" Value="{DynamicResource HudPressedBrush}" />
+  </Style>
+  <Style Selector="Button.hud-ghost:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource HudTextBrush}" />
+  </Style>
+  <Style Selector="Button.hud-ghost:pointerover:not(:pressed)">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.hud-ghost:pointerover:not(:focus-visible)">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button:focus-visible, Button.hud-primary:pointerover, Button.hud-selected:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="Button.hud-danger:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDangerBrush}" />
+  </Style>
+  <Style Selector="Button.hud-selected:pointerover:not(:pressed)">
+    <Setter Property="Background" Value="{DynamicResource HudSelectedHoverBrush}" />
+  </Style>
+  <Style Selector="Button.hud-danger:pointerover:not(:pressed)">
+    <Setter Property="Background" Value="{DynamicResource HudDangerHoverBrush}" />
+  </Style>
+  <Style Selector="Button:disabled, NumericUpDown:disabled, CheckBox:disabled, ListBox.hud-choices:disabled">
+    <Setter Property="Opacity" Value="0.48" />
+  </Style>
+  <Style Selector="Path.hud-icon">
+    <Setter Property="Stroke" Value="{ReflectionBinding $parent[Button].Foreground}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.hud-ghost Path.hud-icon">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+  </Style>
+  <Style Selector="ListBox.hud-choices">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <StackPanel Orientation="Horizontal" Spacing="4" />
+      </ItemsPanelTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.hud-choices ListBoxItem">
+    <Setter Property="MinHeight" Value="{DynamicResource HudControlHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource HudControlPadding}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource HudTextBrush}" />
+  </Style>
+  <Style Selector="ListBox.hud-choices ListBoxItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource HudPrimaryTextBrush}" />
+  </Style>
+  <Style Selector="Path.hud-icon.hud-chevron">
+    <Setter Property="Data" Value="{DynamicResource HudChevronIcon}" />
+    <Setter Property="Width" Value="7" />
+  </Style>
+  <Style Selector="Path.hud-mirrored">
+    <Setter Property="RenderTransform">
+      <ScaleTransform ScaleX="-1" />
+    </Setter>
+  </Style>
+  <Style Selector="NumericUpDown, CheckBox">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontSize" Value="{DynamicResource HudControlFontSize}" />
+  </Style>
+  <Style Selector="NumericUpDown">
+    <Setter Property="Width" Value="112" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="ShowButtonSpinner" Value="False" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="Padding" Value="6,0,4,0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="WrapPanel.hud-controls">
+    <Setter Property="ItemSpacing" Value="6" />
+    <Setter Property="LineSpacing" Value="6" />
+  </Style>
+  <Style Selector="StackPanel.hud-field">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector=":is(Control).hud-gutter">
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+  <Style Selector=":is(Window).hud-playback :is(Control).hud-gutter">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.hud-resources">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="Margin" Value="12,0,0,0" />
+    <Setter Property="Padding" Value="12,0,0,0" />
+  </Style>
+  <Style Selector="Border.hud-resources.hud-stacked">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Margin" Value="0,6,0,0" />
+    <Setter Property="Padding" Value="0,6,0,0" />
+  </Style>
+  <Style Selector="Border.hud-frame, Border.hud-panel, Border.hud-section">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDividerBrush}" />
+  </Style>
+  <Style Selector="Border.hud-frame, Border.hud-panel, Border.hud-cue">
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.hud-panel">
+    <Setter Property="Background" Value="{DynamicResource HudChromeBrush}" />
+  </Style>
+  <Style Selector="Border.hud-section">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="Border.hud-cue">
+    <Setter Property="Background" Value="{DynamicResource HudPanelBrush}" />
+    <Setter Property="Padding" Value="3" />
+  </Style>
+  <Style Selector="Ellipse.hud-cue-avatar">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Stroke" Value="{DynamicResource HudTextBrush}" />
+    <Setter Property="StrokeThickness" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="Border.hud-cue-divider">
+    <Setter Property="Background" Value="{DynamicResource HudDividerBrush}" />
+    <Setter Property="Height" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.hud-cue.hud-emphasis, Border.hud-selection-outline">
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Border.hud-selection-outline">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="TextBlock.hud-caption, StackPanel.hud-field > TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource HudCaptionSize}" />
+  </Style>
+  <Style Selector="TextBlock.hud-muted, StackPanel.hud-field > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource HudMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.hud-muted.hud-danger-text">
+    <Setter Property="Foreground" Value="{DynamicResource HudDangerBrush}" />
+  </Style>
+  <Style Selector="TextBlock.hud-heading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.hud-status">
+    <Setter Property="Foreground" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="TextBlock.hud-track-caption">
+    <Setter Property="Background" Value="{DynamicResource HudTrackCaptionBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="FontSize" Value="10" />
+  </Style>
+  <Style Selector="Border.hud-keycap">
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Padding" Value="3,0" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource HudKeycapBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudKeycapBorderBrush}" />
+  </Style>
+  <Style Selector="Border.hud-keycap > TextBlock">
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="UseLayoutRounding" Value="False" />
+    <Setter Property="FontFamily" Value="Consolas, Monaco, monospace" />
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <!-- Balance the glyphs within the line box. -->
+    <Setter Property="RenderTransform">
+      <TranslateTransform Y="1" />
+    </Setter>
+  </Style>
+  <Style Selector="Border.hud-combo-keycap">
+    <Setter Property="Background" Value="{DynamicResource HudComboKeycapBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="Border.hud-combo-keycap > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="Border.hud-switch-keycap">
+    <Setter Property="Background" Value="{DynamicResource HudSwitchKeycapBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudSwitchKeycapAccentBrush}" />
+  </Style>
+  <Style Selector="Border.hud-switch-keycap > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource HudSwitchKeycapAccentBrush}" />
+  </Style>
+  <Style Selector="Border.hud-dive-keycap">
+    <Setter Property="Background" Value="{DynamicResource HudDiveAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDiveAccentBrush}" />
+  </Style>
+  <Style Selector="Border.hud-dive-keycap > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource HudPanelBrush}" />
+  </Style>
+  <Style Selector="Border.hud-finisher-keycap">
+    <Setter Property="Background" Value="{DynamicResource HudFinisherAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudFinisherAccentBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.hud-meter">
+    <Setter Property="Background" Value="{DynamicResource HudDividerBrush}" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Height" Value="4" />
+  </Style>
+</Styles>

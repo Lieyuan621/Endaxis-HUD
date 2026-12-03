@@ -67,6 +67,7 @@ public sealed partial class HudWindow
         CountdownClearButton.IsEnabled = !armed && countdownPicker is null && countdownReference is not null;
         CountdownArmButton.IsEnabled = armed || (available && countdownReference is not null);
         CountdownArmButton.Content = armed ? "解除布防" : "布防";
+        CountdownArmButton.Classes.Set("hud-selected", armed);
         CountdownSelectButton.Content = countdownReference is null ? "框选图样" : "重新框选";
         CountdownStatus.Text = countdownMessage ?? (available
             ? countdownReference is null ? "框选游戏倒计时中会再次出现的固定图样。" : "选区已保存，可开始布防。"

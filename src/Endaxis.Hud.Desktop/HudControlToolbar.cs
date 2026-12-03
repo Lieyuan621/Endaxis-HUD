@@ -4,7 +4,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace Endaxis.Hud.Desktop;
@@ -29,12 +28,15 @@ internal sealed partial class HudControlToolbar : IDisposable
     private long lastHoveredAt;
 
     public HudControlToolbar(Window owner, Action togglePlayback, Action<long> adjust, Action reset,
-        Action unlock, Action close, Action? settings = null)
+        Action unlock, Action close, Action settings)
     {
         this.owner = owner;
         play = MakeButton("Play", "播放", "播放／暂停", togglePlayback);
-        backward = MakeButton("Backward", "←", "定时后退 0.25 秒／练习上一项", () => adjust(-250));
-        forward = MakeButton("Forward", "→", "定时前进 0.25 秒／练习下一项", () => adjust(250));
+        play.Classes.Add("hud-primary");
+        backward = MakeButton("Backward", "后退", "定时后退 0.25 秒／练习上一项",
+            () => adjust(-250), HudTheme.Chevron(mirrored: true));
+        forward = MakeButton("Forward", "前进", "定时前进 0.25 秒／练习下一项",
+            () => adjust(250), HudTheme.Chevron());
         this.reset = MakeButton("Reset", "重置", "回到开头", reset);
         var controls = new StackPanel
         {
@@ -44,19 +46,20 @@ internal sealed partial class HudControlToolbar : IDisposable
             HorizontalAlignment = HorizontalAlignment.Center,
             Children = { play, backward, forward, this.reset },
         };
-        if (settings is not null)
-            controls.Children.Add(MakeButton("Settings", "设置", "打开 HUD 设置", settings));
+        controls.Children.Add(MakeButton("Settings", "设置", "打开 HUD 设置", settings));
         controls.Children.Add(MakeButton("Unlock", "解锁", "恢复 HUD 鼠标操作", unlock));
-        controls.Children.Add(MakeButton("Close", "关闭", "关闭 HUD", close));
+        var closeButton = MakeButton("Close", "关闭", "关闭 HUD", close, HudTheme.Icon("HudCloseIcon"));
+        closeButton.Classes.Add("hud-ghost");
+        controls.Children.Add(closeButton);
 
         window = new Window
         {
             Title = "Endaxis HUD 控制",
-            Width = settings is null ? 280 : 326,
-            Height = 40,
+            Width = 356,
+            Height = 42,
             WindowDecorations = WindowDecorations.None,
             WindowStartupLocation = WindowStartupLocation.Manual,
-            Background = new SolidColorBrush(Color.Parse("#22252A")),
+            Background = HudTheme.Brush("HudPanelBrush"),
             ShowInTaskbar = false,
             ShowActivated = false,
             CanResize = false,
@@ -65,9 +68,8 @@ internal sealed partial class HudControlToolbar : IDisposable
             Topmost = true,
             Content = new Border
             {
-                Padding = new Thickness(5, 3),
-                BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.Parse("#454A51")),
+                Classes = { "hud-frame" },
+                Padding = new Thickness(8, 4),
                 Child = controls,
             },
         };
@@ -162,7 +164,7 @@ internal sealed partial class HudControlToolbar : IDisposable
         var area = screen.WorkingArea;
         var left = Math.Max(area.X, Math.Min(hudBounds.Right - toolbarSize.Width, area.Right - toolbarSize.Width));
         var above = hudBounds.Y - toolbarSize.Height - gap;
-        var top = above >= area.Y ? above : Math.Min(hudBounds.Bottom + gap, area.Bottom - toolbarSize.Height);
+        var top = above >= area.Y ? above : Math.Min(hudBounds.Y + gap, area.Bottom - toolbarSize.Height);
         var position = new PixelPoint(left, Math.Max(top, area.Y));
         if (window.Position != position)
             window.Position = position;
@@ -171,16 +173,18 @@ internal sealed partial class HudControlToolbar : IDisposable
     private static PixelRect GetBounds(Window window) =>
         new(window.Position, PixelSize.FromSize(window.ClientSize, window.RenderScaling));
 
-    private static Button MakeButton(string id, string text, string hint, Action command)
+    private static Button MakeButton(string id, string text, string hint, Action command, Control? icon = null)
     {
         var button = new Button
         {
-            Content = text,
-            Padding = new Thickness(7, 4),
-            FontSize = 12,
-            MinHeight = 28,
+            Content = icon is null ? text : icon,
             Focusable = false,
         };
+        if (icon is not null)
+        {
+            button.Classes.Add("hud-icon-button");
+            AutomationProperties.SetName(button, text);
+        }
         AutomationProperties.SetAutomationId(button, "HudToolbar" + id);
         ToolTip.SetTip(button, hint);
         button.Click += (_, _) => command();

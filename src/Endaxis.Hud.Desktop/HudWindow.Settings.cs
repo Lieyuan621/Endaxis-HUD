@@ -1,16 +1,17 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Endaxis.Hud.Core;
 
 namespace Endaxis.Hud.Desktop;
 
 public sealed partial class HudWindow
 {
+    private readonly DispatcherTimer placementTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly HudDesktopPreferencesStore? settingsStore;
     private HudDesktopPreferences preferences = new();
-    private bool manualSize;
 
     private void InitializeSettings()
     {
@@ -26,12 +27,6 @@ public sealed partial class HudWindow
         CueLayout.SelectedIndex = preferences.LayoutIndex;
         CueLabels.SelectedIndex = preferences.LabelIndex;
 
-        if (preferences.WindowBounds is { } bounds)
-        {
-            bounds.Restore(this);
-            manualSize = SizeToContent == SizeToContent.Manual;
-        }
-
         foreach (var field in new[] { AheadInput, DelayInput, ToleranceInput, OpacityInput })
             field.ValueChanged += (_, _) => UpdateSettings();
         foreach (var check in new[] { BasicInput, HeavyInput, StatusInput, CompactInput })
@@ -39,7 +34,15 @@ public sealed partial class HudWindow
         CueLabels.SelectionChanged += (_, _) => UpdateSettings();
         CueLayout.SelectionChanged += (_, _) => UpdateSettings();
         SettingsButton.Click += (_, _) => ToggleSettingsPanel();
-        ResizeGrip.PointerPressed += ResizeWindow;
+        placementTimer.Tick += (_, _) =>
+        {
+            placementTimer.Stop();
+            if (IsVisible)
+                FitPlaybackToScreen();
+        };
+        PositionChanged += (_, _) => SchedulePlaybackPlacement();
+        SizeChanged += (_, _) => SchedulePlaybackPlacement();
+        ScalingChanged += (_, _) => SchedulePlaybackPlacement();
         ApplyPresentationSettings();
     }
 
@@ -60,7 +63,7 @@ public sealed partial class HudWindow
             SecondsAhead = (double)(AheadInput.Value ?? 3),
             StartDelaySeconds = (double)(DelayInput.Value ?? 2),
             InputTolerance = (double)(ToleranceInput.Value ?? 0.25m),
-            HudOpacity = (double)(OpacityInput.Value ?? 1),
+            HudOpacity = (double)(OpacityInput.Value ?? (decimal)previous.HudOpacity),
             ShowBasic = BasicInput.IsChecked == true,
             ShowHeavy = HeavyInput.IsChecked == true,
             ShowStatusEffects = StatusInput.IsChecked == true,
@@ -77,7 +80,8 @@ public sealed partial class HudWindow
                 RefreshCueTimeline();
         }
         if (previous.ShowStatusEffects != preferences.ShowStatusEffects ||
-            previous.CompactMode != preferences.CompactMode)
+            previous.CompactMode != preferences.CompactMode ||
+            previous.LabelIndex != preferences.LabelIndex)
             ClearCueViews();
         ApplyPresentationSettings();
         settingsStore?.Save(preferences);
@@ -86,10 +90,96 @@ public sealed partial class HudWindow
 
     private void ApplyPresentationSettings()
     {
-        HudSurface.Background = preferences.CompactMode ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(
-            (byte)Math.Round(preferences.HudOpacity * 255), 0x22, 0x25, 0x2a));
-        PlaybackSummary.IsVisible = !preferences.CompactMode;
+        var color = HudTheme.Get<Color>("HudPanelColor");
+        var opacity = (byte)Math.Round(preferences.HudOpacity * 255);
+        CueStrip.Background = preferences.CompactMode ? Brushes.Transparent
+            : new SolidColorBrush(Color.FromArgb(opacity, color.R, color.G, color.B));
+        PlaybackSummary.IsVisible = package is not null && !preferences.CompactMode;
+        UpdateHeaderControlsVisibility();
     }
+
+    private void UpdateHeaderControlsVisibility()
+    {
+        HeaderControls.IsVisible = windowsOverlay?.IsClickThrough != true;
+        PlaceHeaderNotices(DragHandle.Bounds.Width);
+    }
+
+    private void OnToolbarSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        PlaceHeaderNotices(e.NewSize.Width);
+
+    private void PlaceHeaderNotices(double width)
+    {
+        var stacked = HeaderControls.IsVisible && width < 1040;
+        var besideToolbar = HeaderControls.IsVisible && !stacked;
+        Grid.SetRow(HeaderNotices, stacked ? 1 : 0);
+        Grid.SetColumn(HeaderNotices, besideToolbar ? 1 : 0);
+        Grid.SetColumnSpan(HeaderNotices, stacked ? 3 : 1);
+        HeaderNotices.HorizontalAlignment = besideToolbar ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+    }
+
+    private void OnReadoutSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        // Leave space for the action readout and a full team's resource meters.
+        var stacked = e.NewSize.Width < 665;
+        if (ResourcesPanel.Classes.Contains("hud-stacked") == stacked)
+            return;
+
+        Grid.SetRow(ResourcesPanel, stacked ? 1 : 0);
+        Grid.SetColumn(ResourcesPanel, stacked ? 0 : 1);
+        Grid.SetColumnSpan(ResourcesPanel, stacked ? 2 : 1);
+        ResourcesPanel.Classes.Set("hud-stacked", stacked);
+    }
+
+    private void ShowPlaybackWorkspace()
+    {
+        var saved = CueStrip.IsVisible ? null : preferences.WindowPosition;
+        LauncherPrompt.IsVisible = false;
+        PlaybackControls.IsVisible = ModeButton.IsVisible = WindowControls.IsVisible = true;
+        CueStrip.IsVisible = true;
+        Classes.Add("hud-playback");
+        HudContent.Margin = new Thickness(0);
+        HudContent.Spacing = 0;
+        OpenButton.Classes.Remove("hud-primary");
+        FitPlaybackToScreen(saved is null ? null : new PixelPoint(saved.X, saved.Y));
+        ApplyPresentationSettings();
+    }
+
+    private void FitPlaybackToScreen(PixelPoint? saved = null)
+    {
+        if (!CueStrip.IsVisible)
+            return;
+
+        var screen = (saved is { } point ? Screens.ScreenFromPoint(point) : Screens.ScreenFromWindow(this))
+            ?? Screens.Primary;
+        if (screen is null)
+            return;
+
+        var workArea = screen.WorkingArea;
+        var height = PixelSize.FromSize(ClientSize, screen.Scaling).Height;
+        var top = Math.Clamp(saved?.Y ?? Position.Y, workArea.Y, Math.Max(workArea.Y, workArea.Bottom - height));
+        var position = new PixelPoint(screen.Bounds.X, top);
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        if (Position != position)
+            Position = position;
+
+        var width = screen.Bounds.Width / screen.Scaling;
+        if (MinWidth != width)
+            MinWidth = width;
+        if (Width != width)
+            Width = width;
+    }
+
+    private void SchedulePlaybackPlacement()
+    {
+        if (!CueStrip.IsVisible || !IsVisible)
+            return;
+
+        // Let native title-bar dragging finish before snapping to the current screen edges.
+        placementTimer.Stop();
+        placementTimer.Start();
+    }
+
+    private void OnPlaybackScreensChanged(object? sender, EventArgs e) => SchedulePlaybackPlacement();
 
     private void UpdateShortcutStatus()
     {
@@ -111,22 +201,10 @@ public sealed partial class HudWindow
         }
     }
 
-    private void ResizeWindow(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.Pointer.IsPrimary || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            return;
-        Width = Bounds.Width;
-        Height = Bounds.Height;
-        manualSize = true;
-        SizeToContent = SizeToContent.Manual;
-        BeginResizeDrag(WindowEdge.SouthEast, e);
-    }
-
     private void SaveWindowSettings()
     {
-        if (settingsStore is null)
+        if (settingsStore is null || package is null)
             return;
-        // Auto-height follows the selected layout. Save a height only after a user resize.
-        settingsStore.Save(preferences with { WindowBounds = HudWindowBounds.Capture(this) });
+        settingsStore.Save(preferences with { WindowPosition = new(Position.X, Position.Y) });
     }
 }

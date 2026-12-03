@@ -26,7 +26,7 @@ internal sealed partial class WindowsOverlay : IDisposable
     private bool disposed;
 
     private WindowsOverlay(Window window, nint handle, Action toggleLock, Action togglePlayback,
-        Action restart, Action<long> adjust, Action reload, Action quit)
+        Action restart, Action<long> adjust, Action reload)
     {
         this.window = window;
         this.handle = handle;
@@ -36,7 +36,7 @@ internal sealed partial class WindowsOverlay : IDisposable
         Register(4, 0x25, "←", () => adjust(-250));
         Register(5, 0x27, "→", () => adjust(250));
         Register(6, 'R', "R", reload);
-        Register(7, 'Q', "Q", quit);
+        Register(7, 'Q', "Q", window.Close);
         Win32Properties.AddWndProcHookCallback(window, OnWindowMessage);
     }
 
@@ -46,10 +46,9 @@ internal sealed partial class WindowsOverlay : IDisposable
     public bool IsClickThrough => styleBeforeLock is not null;
 
     public static WindowsOverlay? Attach(Window window, Action toggleLock, Action togglePlayback,
-        Action restart, Action<long> adjust, Action reload, Action? quit = null) =>
+        Action restart, Action<long> adjust, Action reload) =>
         OperatingSystem.IsWindows() && window.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } native
-            ? new WindowsOverlay(window, native.Handle, toggleLock, togglePlayback, restart, adjust, reload,
-                quit ?? window.Close)
+            ? new WindowsOverlay(window, native.Handle, toggleLock, togglePlayback, restart, adjust, reload)
             : null;
 
     private void Register(int id, uint key, string keyName, Action command)

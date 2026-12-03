@@ -53,6 +53,30 @@ public sealed class LegacyHudRulesTests
     }
 
     [Fact]
+    public void WideTimedTimelineShowsMoreFutureCuesWithoutSpeedingUpTheirTravel()
+    {
+        HudAction[] actions =
+        [
+            new("near", "a", "battleSkill", "First", 1000, 1000),
+            new("later", "a", "comboSkill", "Later", 6000, 6000),
+        ];
+        var timeline = new LegacyCueTimeline(actions, []);
+        var narrow = timeline.Project(HudPlaybackMode.Timed, 0, 0, 720);
+        var wide = timeline.Project(HudPlaybackMode.Timed, 0, 0, 1920);
+        var ultrawide = timeline.Project(HudPlaybackMode.Timed, 0, 0, 3840);
+        var slower = timeline.Project(HudPlaybackMode.Timed, 0, 0, 1920, secondsAhead: 10);
+
+        Assert.InRange(wide.Cues[0].CenterX - wide.GateX, 200, 220.01);
+        Assert.Equal(wide.Cues[0].CenterX - wide.GateX, ultrawide.Cues[0].CenterX - ultrawide.GateX, 8);
+        Assert.True(slower.Cues[0].CenterX - slower.GateX < wide.Cues[0].CenterX - wide.GateX);
+        Assert.DoesNotContain(narrow.Cues, cue => cue.Action.Id == "later");
+        Assert.Contains(wide.Cues, cue => cue.Action.Id == "later");
+        Assert.Contains(wide.Ticks, tick => tick.Seconds == 6);
+        var onTime = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920);
+        Assert.Equal(onTime.GateX, onTime.Cues[0].CenterX);
+    }
+
+    [Fact]
     public void TimedCuesPassThroughTheGateWhilePracticeCuesAreEvenlySpaced()
     {
         var plan = new HudPlan("test", 0, 5000, [new("a", 1, "A")],

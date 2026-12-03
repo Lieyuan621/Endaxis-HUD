@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 
@@ -10,7 +12,17 @@ public sealed class DesktopApp : Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
-        Styles.Add(new FluentTheme());
+        var fluent = new FluentTheme();
+        Styles.Add(fluent);
+        var theme = new Uri("avares://Endaxis.Hud.Desktop/Theme/HudTheme.axaml");
+        Styles.Add(new StyleInclude(theme)
+        {
+            Source = theme,
+        });
+        fluent.Palettes[ThemeVariant.Dark] = new ColorPaletteResources
+        {
+            Accent = HudTheme.Get<Color>("HudAccentColor"),
+        };
     }
 
     public override void OnFrameworkInitializationCompleted()

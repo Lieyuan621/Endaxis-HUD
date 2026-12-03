@@ -4,12 +4,20 @@ namespace Endaxis.Hud.Desktop;
 
 internal readonly record struct PositionedCue(HudAction Action, double CenterX, bool IsPast, int Row = 0);
 internal readonly record struct CueTick(int Seconds, double X, bool IsMajor);
-internal sealed record CueFrame(double GateX, IReadOnlyList<PositionedCue> Cues,
-    IReadOnlyList<HudAction> NextGroup, int NextGroupCount, int RowCount, IReadOnlyList<CueTick> Ticks);
+internal sealed class CueFrame
+{
+    public List<PositionedCue> Cues { get; } = [];
+    public List<HudAction> NextGroup { get; } = [];
+    public List<CueTick> Ticks { get; } = [];
+    public double GateX { get; set; }
+    public int NextGroupCount { get; set; }
+    public int RowCount { get; set; }
+}
 
 internal sealed class LegacyCueTimeline
 {
-    public const double IconSize = 34;
+    public const double IconSize = 52;
+    private const double MaxScrollPixelsPerSecond = 220;
     private const int MaxVisibleCues = 96;
     private const int MaxCuesAtSameTime = 4;
 
@@ -30,44 +38,52 @@ internal sealed class LegacyCueTimeline
     }
 
     public CueFrame Project(HudPlaybackMode mode, long time, int practiceIndex, double width,
-        bool staggered = false, double secondsAhead = 3, double scale = 1)
+        bool staggered = false, double secondsAhead = 3, CueFrame? destination = null)
     {
-        var iconSize = IconSize * scale;
-        var gate = Math.Min(width * 0.3, Math.Max(iconSize * 1.8, width * 0.12));
-        var minimum = iconSize / 2;
-        var maximum = width + iconSize;
+        var frame = destination ?? new CueFrame();
+        frame.Cues.Clear();
+        frame.NextGroup.Clear();
+        frame.Ticks.Clear();
+        var gate = Math.Min(width * 0.3, Math.Max(IconSize * 1.8, width * 0.12));
+        frame.GateX = gate;
+        var minimum = IconSize / 2;
+        var maximum = width + IconSize;
         if (mode == HudPlaybackMode.Practice)
         {
-            var spacing = iconSize * 1.65;
+            var spacing = IconSize * 1.65;
             var first = Math.Max(0, practiceIndex + (int)Math.Ceiling((minimum - gate) / spacing));
             var after = Math.Min(practice.Count,
                 practiceIndex + (int)Math.Floor((maximum - gate) / spacing) + 1);
-            var cues = new List<PositionedCue>();
             for (var i = first; i < after; i++)
-                cues.Add(new(practice[i], gate + (i - practiceIndex) * spacing, i < practiceIndex));
-            var hasNext = practiceIndex < practice.Count;
-            return new(gate, cues, hasNext ? [practice[practiceIndex]] : [], hasNext ? 1 : 0, 1, []);
+                frame.Cues.Add(new(practice[i], gate + (i - practiceIndex) * spacing, i < practiceIndex));
+            if (practiceIndex < practice.Count)
+                frame.NextGroup.Add(practice[practiceIndex]);
+            frame.NextGroupCount = frame.NextGroup.Count;
+            frame.RowCount = 1;
+            return frame;
         }
 
         var useTrackRows = staggered && actionsByTrack.Length != 0;
         var rowCount = useTrackRows ? actionsByTrack.Length : 1;
-        var rangeMs = Math.Clamp(secondsAhead, 1, 10) * 1000;
-        var pixelsPerMs = Math.Max(0, maximum - iconSize * 1.8 - gate) / rangeMs;
+        var previewWidth = Math.Max(0, maximum - IconSize * 1.8 - gate);
+        var minimumPreviewSeconds = Math.Clamp(secondsAhead, 1, 10);
+        var rangeMs = Math.Max(minimumPreviewSeconds, previewWidth / MaxScrollPixelsPerSecond) * 1000;
+        var pixelsPerMs = previewWidth / rangeMs;
         var nextIndex = LowerBound(timed, time - 20);
         var nextEnd = nextIndex < timed.Count ? LowerBound(timed, timed[nextIndex].StartMs + 1) : nextIndex;
-        var nextGroup = new List<HudAction>();
         for (var i = nextIndex; i < Math.Min(nextEnd, nextIndex + MaxCuesAtSameTime); i++)
-            nextGroup.Add(timed[i]);
+            frame.NextGroup.Add(timed[i]);
+        frame.NextGroupCount = nextEnd - nextIndex;
+        frame.RowCount = rowCount;
         if (pixelsPerMs == 0)
-            return new(gate, [], nextGroup, nextEnd - nextIndex, rowCount, []);
+            return frame;
 
-        var ticks = new List<CueTick>();
         var firstTick = (int)Math.Ceiling(time / 1000.0);
         var lastTick = (int)Math.Floor((time + rangeMs) / 1000);
         for (var second = firstTick; second <= lastTick; second++)
-            ticks.Add(new(second, gate + (second * 1000L - time) * pixelsPerMs, second % 5 == 0));
+            frame.Ticks.Add(new(second, gate + (second * 1000L - time) * pixelsPerMs, second % 5 == 0));
 
-        var visible = new List<PositionedCue>();
+        var visible = frame.Cues;
         if (useTrackRows)
         {
             for (var row = 0; row < rowCount; row++)
@@ -77,7 +93,7 @@ internal sealed class LegacyCueTimeline
         {
             AppendVisible(timed, 0);
         }
-        return new(gate, visible, nextGroup, nextEnd - nextIndex, rowCount, ticks);
+        return frame;
 
         void AppendVisible(IReadOnlyList<HudAction> actions, int row)
         {

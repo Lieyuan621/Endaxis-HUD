@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Endaxis.Hud.Core;
@@ -8,80 +9,197 @@ namespace Endaxis.Hud.Desktop;
 
 public sealed partial class HudWindow
 {
+    private sealed record CueView(StackPanel Root, TranslateTransform Offset, Border Marker, TextBlock? ActionLabel);
     private sealed record ResourceMeter(StackPanel Panel, TextBlock Label, ProgressBar Bar);
-    private static readonly IBrush ActiveCueBrush = new SolidColorBrush(Color.FromRgb(255, 212, 82));
-    private static readonly IBrush MeterShortBrush = new SolidColorBrush(Color.FromRgb(246, 113, 112));
-    private readonly Dictionary<int, StackPanel> tickViews = [];
+    private readonly IBrush activeCueBrush = HudTheme.Brush("HudAccentBrush");
+    private readonly IBrush confirmedCueBrush = HudTheme.Brush("HudSuccessBrush");
+    private readonly IBrush cueTextBrush = HudTheme.Brush("HudTextBrush");
+    private readonly IBrush cueMutedBrush = HudTheme.Brush("HudMutedBrush");
+    private readonly IBrush cueDividerBrush = HudTheme.Brush("HudDividerBrush");
+    private readonly IBrush diveCueBrush = HudTheme.Brush("HudDiveAccentBrush");
+    private readonly IBrush finisherCueBrush = HudTheme.Brush("HudFinisherAccentBrush");
+    private readonly IBrush meterShortBrush = HudTheme.Brush("HudDangerBrush");
+    private readonly IBrush meterFillBrush = HudTheme.Brush("HudMeterBrush");
+    private readonly Dictionary<string, IBrush> elementBrushes = new(StringComparer.Ordinal)
+    {
+        ["heat"] = HudTheme.Brush("HudHeatBrush"),
+        ["electric"] = HudTheme.Brush("HudElectricBrush"),
+        ["cryo"] = HudTheme.Brush("HudCryoBrush"),
+        ["nature"] = HudTheme.Brush("HudNatureBrush"),
+        ["physical"] = HudTheme.Brush("HudPhysicalBrush"),
+    };
+    private readonly Dictionary<int, (StackPanel Root, TranslateTransform Offset)> tickViews = [];
+    private readonly List<int> expiredTicks = [];
     private readonly Dictionary<string, ResourceMeter> energyViews = new(StringComparer.Ordinal);
     private ResourceMeter? skillPointView;
     private Dictionary<long, double?> timedCosts = [];
     private string? buffDisplayKey;
     private long? buffSampleTime;
-    private double CurrentCueRowHeight = CueRowHeight;
-    private ScaleTransform cueScale = new(1, 1);
 
     private void RenderTicks(IReadOnlyList<CueTick> ticks)
     {
         if (preferences.CompactMode)
             ticks = [];
-        foreach (var view in tickViews.Values)
-            view.IsVisible = false;
+        var first = ticks.Count == 0 ? int.MaxValue : ticks[0].Seconds;
+        var last = ticks.Count == 0 ? int.MinValue : ticks[^1].Seconds;
+        expiredTicks.Clear();
+        foreach (var seconds in tickViews.Keys)
+        {
+            if (seconds < first || seconds > last)
+                expiredTicks.Add(seconds);
+        }
+        foreach (var seconds in expiredTicks)
+        {
+            CueStrip.Children.Remove(tickViews[seconds].Root);
+            tickViews.Remove(seconds);
+        }
         foreach (var tick in ticks)
         {
             if (!tickViews.TryGetValue(tick.Seconds, out var view))
             {
-                view = new StackPanel
+                var offset = new TranslateTransform();
+                var root = new StackPanel
                 {
                     IsHitTestVisible = false,
-                    Width = 34,
+                    Width = 34, RenderTransform = offset,
                     Children =
                     {
                         new TextBlock
                         {
-                            Text = $"{tick.Seconds}s", FontSize = 9,
-                            Foreground = tick.IsMajor ? Brushes.White : Brushes.LightGray,
-                            HorizontalAlignment = HorizontalAlignment.Center,
+                            Text = $"{tick.Seconds}s", Classes = { "hud-track-caption" },
+                            Foreground = tick.IsMajor ? cueTextBrush : cueMutedBrush,
                         },
                         new Border
                         {
                             Width = 1, Height = tick.IsMajor ? 6 : 3,
-                            Background = Brushes.Gray, HorizontalAlignment = HorizontalAlignment.Center,
+                            Background = cueDividerBrush, HorizontalAlignment = HorizontalAlignment.Center,
                         },
                     },
                 };
+                view = (root, offset);
                 tickViews.Add(tick.Seconds, view);
-                CueStrip.Children.Add(view);
+                CueStrip.Children.Add(root);
             }
-            Canvas.SetLeft(view, tick.X - view.Width / 2);
-            view.IsVisible = true;
-        }
-        foreach (var seconds in tickViews.Keys.Where(key => !tickViews[key].IsVisible).ToArray())
-        {
-            CueStrip.Children.Remove(tickViews[seconds]);
-            tickViews.Remove(seconds);
+            view.Offset.X = tick.X - view.Root.Width / 2;
         }
     }
 
-    private void UpdateCueView(StackPanel view, PositionedCue cue, IReadOnlyList<HudAction> nextGroup, long now)
+    private CueView CreateCueView(HudAction action)
+    {
+        const double diameter = LegacyCueTimeline.IconSize;
+        var icon = action.Icon is { } path ? GetIcon(path) : null;
+        var avatar = FindTrack(action)?.Avatar is { } avatarPath ? GetIcon(avatarPath) : null;
+        var marker = new Border
+        {
+            Classes = { "hud-cue" },
+            Width = diameter, Height = diameter, CornerRadius = new CornerRadius(diameter / 2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = icon is not null && !ReferenceEquals(icon, avatar)
+                ? new Ellipse { Fill = new ImageBrush { Source = icon, Stretch = Stretch.Uniform } }
+                : new TextBlock
+                {
+                    Text = ActionSymbol(action), FontSize = 22,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+        };
+        var emblem = new Grid
+        {
+            Width = diameter + 10, Height = diameter + 5,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { marker },
+        };
+        if (avatar is not null)
+            emblem.Children.Add(new Ellipse
+            {
+                Classes = { "hud-cue-avatar" },
+                Fill = new ImageBrush { Source = avatar, Stretch = Stretch.UniformToFill },
+            });
+
+        var offset = new TranslateTransform();
+        var root = new StackPanel
+        {
+            IsHitTestVisible = false, Width = 68, Spacing = 1, RenderTransform = offset,
+            Children = { emblem },
+        };
+        TextBlock? actionLabel = null;
+        if (CreateSpecialActionTag(action) is { } tag)
+        {
+            root.Children.Add(tag);
+        }
+        else if (preferences.LabelIndex == 2)
+        {
+            actionLabel = new TextBlock { Classes = { "hud-track-caption" }, Text = action.ActionLabel ?? action.Name };
+            root.Children.Add(actionLabel);
+        }
+        else if (CreateOperationKeycap(action) is { } keycap)
+        {
+            root.Children.Add(keycap);
+        }
+        if (CreateCueEffects(action) is { } effects)
+            root.Children.Add(effects);
+        return new CueView(root, offset, marker, actionLabel);
+    }
+
+    private Border? CreateOperationKeycap(HudAction action)
+    {
+        if (OperationKeyLabel(action) is not { } label)
+            return null;
+
+        var gamepad = preferences.LabelIndex == 1;
+        var keycap = CreateCueBadge(label);
+        keycap.Width = action.Type switch
+        {
+            "ultimate" => double.NaN,
+            "comboSkill" => gamepad ? 24 : 20,
+            "switch" => gamepad ? 40 : 28,
+            _ => gamepad ? 40 : 20,
+        };
+        keycap.Classes.Set("hud-combo-keycap", action.Type == "comboSkill");
+        keycap.Classes.Set("hud-switch-keycap", action.Type == "switch");
+        return keycap;
+    }
+
+    private Border? CreateSpecialActionTag(HudAction action)
+    {
+        var (name, style) = action.Type switch
+        {
+            "dive" => ("下落", "hud-dive-keycap"),
+            "finisher" => ("处决", "hud-finisher-keycap"),
+            _ => (null, null),
+        };
+        if (name is null || style is null)
+            return null;
+
+        var label = preferences.LabelIndex == 2 ? action.ActionLabel ?? action.Name : name;
+        var tag = CreateCueBadge(label);
+        tag.MinWidth = 28;
+        tag.Classes.Add(style);
+        return tag;
+    }
+
+    private static Border CreateCueBadge(string label) =>
+        new() { Classes = { "hud-keycap" }, Child = new TextBlock { Text = label } };
+
+    private void UpdateCueView(CueView view, PositionedCue cue, bool isFocused, long now)
     {
         var id = cue.Action.Id;
         var confirmed = player?.IsConfirmed(id) == true;
-        var isNext = nextGroup.Any(action => action.Id == id);
         var flashed = confirmationTimes.TryGetValue(id, out var confirmedAt) &&
             clock.GetElapsedTime(confirmedAt, now).TotalMilliseconds <= 420;
-        var border = (Border)view.Children[0];
-        border.BorderBrush = flashed || confirmed ? Brushes.PaleGreen : isNext ? ActiveCueBrush : ElementBrush(cue.Action);
-        border.BorderThickness = new Thickness(flashed || isNext ? 2 : 1);
-        var caption = (TextBlock)view.Children[1];
-        caption.Text = Keycap(cue.Action);
-        caption.Foreground = confirmed ? Brushes.PaleGreen : isNext ? ActiveCueBrush : Brushes.White;
+        view.Marker.BorderBrush = flashed || confirmed ? confirmedCueBrush : isFocused ? activeCueBrush : ElementBrush(cue.Action);
+        view.Marker.Classes.Set("hud-emphasis", flashed || isFocused);
+        if (view.ActionLabel is { } label)
+            label.Foreground = confirmed ? confirmedCueBrush : isFocused ? activeCueBrush : cueTextBrush;
     }
 
-    private Control CreateCueEffects(HudAction action)
+    private Control? CreateCueEffects(HudAction action)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
         if (!preferences.ShowStatusEffects || action.StatusEffects is not { Count: > 0 } effects)
-            return row;
+            return null;
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
         var descriptions = new List<string>();
         foreach (var effect in effects.Take(4))
         {
@@ -103,7 +221,7 @@ public sealed partial class HudWindow
             return;
         if (resources.SkillPoints is { } sp)
         {
-            skillPointView = MakeMeter(sp.Max, 154);
+            skillPointView = MakeMeter(sp.Max, 92);
             ResourceMeters.Children.Add(skillPointView.Panel);
         }
         foreach (var track in package.Plan.Tracks)
@@ -111,33 +229,30 @@ public sealed partial class HudWindow
             var energy = resources.UltimateEnergy?.FirstOrDefault(curve => curve.TrackId == track.Id);
             if (energy is null)
                 continue;
-            var meter = MakeMeter(energy.Max, 90);
+            var meter = MakeMeter(energy.Max, 64);
             energyViews.Add(track.Id, meter);
             ResourceMeters.Children.Add(meter.Panel);
         }
+        ResourceMeters.IsVisible = ResourceMeters.Children.Count > 0;
     }
 
     private static ResourceMeter MakeMeter(double max, double width)
     {
-        var label = new TextBlock { FontSize = 11 };
-        var bar = new ProgressBar { MinHeight = 4, Height = 4, Maximum = max };
-        return new(new StackPanel { Width = width, Margin = new Thickness(0, 0, 7, 0), Spacing = 3, Children = { label, bar } },
+        var label = new TextBlock { Classes = { "hud-caption" } };
+        var bar = new ProgressBar { Classes = { "hud-meter" }, Maximum = max };
+        return new(new StackPanel { Width = width, Spacing = 3, Children = { label, bar } },
             label, bar);
     }
 
-    private static IBrush ElementBrush(HudAction action) => action.Type switch
+    private IBrush ElementBrush(HudAction action) => action.Type switch
     {
-        "comboSkill" or "ultimate" => ActiveCueBrush,
-        "basicAttack" => Brushes.Gray,
-        _ => action.Element switch
-        {
-            "heat" => Brushes.Coral,
-            "electric" => Brushes.Plum,
-            "cryo" => Brushes.LightSkyBlue,
-            "nature" => Brushes.LightGreen,
-            "physical" => Brushes.Silver,
-            _ => Brushes.Transparent,
-        },
+        "comboSkill" or "ultimate" => cueTextBrush,
+        "basicAttack" => cueMutedBrush,
+        "dive" => diveCueBrush,
+        "finisher" => finisherCueBrush,
+        _ => action.Element is { } element
+            ? elementBrushes.GetValueOrDefault(element, cueDividerBrush)
+            : cueDividerBrush,
     };
 
     private void BuildTimedCosts(IReadOnlyList<HudAction> visible)
@@ -155,8 +270,6 @@ public sealed partial class HudWindow
             ResourcesPanel.IsVisible = false;
             return;
         }
-        ResourcesPanel.IsVisible = skillPointView is not null || energyViews.Count > 0 ||
-            resources.ComboWindows is { Count: > 0 } || resources.EnemyBuffs is { Count: > 0 };
         if (skillPointView is { } spMeter && resources.SkillPoints is { } sp)
         {
             var value = SampleResource(sp.Points, time, sp.Points.FirstOrDefault()?.Value ?? 0);
@@ -164,10 +277,12 @@ public sealed partial class HudWindow
             var cost = preferences.Mode == HudPlaybackMode.Practice
                 ? next?.SpCost : next is null ? null : timedCosts.GetValueOrDefault(next.StartMs);
             var shortOnPoints = cost is > 0 && value + 0.01 < cost;
-            var details = cost is > 0 ? $"  下组 {cost:0.#}{(shortOnPoints ? " · 技力不足" : "")}" : "";
-            spMeter.Label.Text = $"技力 {value:0.#}/{sp.Max:0.#}{details}";
+            spMeter.Label.Text = $"技力 {value:0.#}/{sp.Max:0.#}";
             spMeter.Bar.Value = value;
-            spMeter.Bar.Foreground = shortOnPoints ? MeterShortBrush : ActiveCueBrush;
+            spMeter.Bar.Foreground = shortOnPoints ? meterShortBrush : meterFillBrush;
+            SkillPointStatus.Text = cost is > 0 ? $"下组 {cost:0.#}{(shortOnPoints ? " · 技力不足" : "")}" : null;
+            SkillPointStatus.IsVisible = cost is > 0;
+            SkillPointStatus.Classes.Set("hud-danger-text", shortOnPoints);
         }
         HudTrack? comboTrack = null;
         HudComboWindow? comboWindow = null;
@@ -180,7 +295,7 @@ public sealed partial class HudWindow
                 var ready = value >= energy.Max;
                 meter.Label.Text = $"{track.Name} {(ready ? "蓄满" : $"{value:0.#}/{energy.Max:0.#}")}";
                 meter.Bar.Value = value;
-                meter.Bar.Foreground = ready ? Brushes.PaleGreen : Brushes.LightSkyBlue;
+                meter.Bar.Foreground = ready ? confirmedCueBrush : meterFillBrush;
             }
             if (comboWindow is null)
             {
@@ -190,10 +305,12 @@ public sealed partial class HudWindow
                     comboTrack = track;
             }
         }
-        ResourceState.Text = comboWindow is not null
-            ? $"连携可用  ·  {comboTrack?.Name}  {(comboWindow.EndMs - time) / 1000.0:0.0}s"
-            : "连携未开启";
         RenderEnemyBuffs(resources.EnemyBuffs ?? [], time);
+        ResourceState.IsVisible = comboWindow is not null;
+        ResourceState.Text = comboWindow is null ? null
+            : $"连携可用  ·  {comboTrack?.Name}  {(comboWindow.EndMs - time) / 1000.0:0.0}s";
+        ResourcesPanel.IsVisible = skillPointView is not null || energyViews.Count > 0
+            || ResourceState.IsVisible || EnemyBuffs.IsVisible;
     }
 
     private void RenderEnemyBuffs(IReadOnlyList<HudEnemyBuff> buffs, long time)
@@ -220,18 +337,23 @@ public sealed partial class HudWindow
         EnemyBuffs.IsVisible = active.Length > 0;
         if (active.Length == 0)
             return;
-        EnemyBuffs.Children.Add(new TextBlock { Text = "敌方状态", FontSize = 11, Margin = new Thickness(0, 0, 6, 0) });
+        EnemyBuffs.Children.Add(new TextBlock
+        {
+            Text = "敌方状态", Classes = { "hud-caption", "hud-muted" }, Margin = new Thickness(0, 0, 6, 0),
+        });
         foreach (var buff in active.Take(8))
         {
             var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 6, 0) };
             if (buff.Icon is { } path && GetIcon(path) is { } graphic)
                 chip.Children.Add(new Image { Width = 14, Height = 14, Source = graphic });
             var badge = buff.DisplayCount ?? (buff.MaxStackCount == 1 && buff.Layers <= 1 ? null : buff.Layers);
-            chip.Children.Add(new TextBlock { Text = badge is { } n ? $"{buff.Name} ×{n}" : buff.Name, FontSize = 11 });
+            chip.Children.Add(new TextBlock
+                { Text = badge is { } n ? $"{buff.Name} ×{n}" : buff.Name, Classes = { "hud-caption" } });
             EnemyBuffs.Children.Add(chip);
         }
         if (active.Length > 8)
-            EnemyBuffs.Children.Add(new TextBlock { Text = $"+{active.Length - 8}", FontSize = 11 });
+            EnemyBuffs.Children.Add(new TextBlock
+                { Text = $"+{active.Length - 8}", Classes = { "hud-caption" } });
     }
 
     internal static bool IsBuffPhaseVisible(HudEnemyBuff buff, long time) =>
@@ -242,6 +364,7 @@ public sealed partial class HudWindow
     private void ClearResourceViews()
     {
         ResourceMeters.Children.Clear();
+        SkillPointStatus.IsVisible = false;
         EnemyBuffs.Children.Clear();
         EnemyBuffs.IsVisible = false;
         skillPointView = null;

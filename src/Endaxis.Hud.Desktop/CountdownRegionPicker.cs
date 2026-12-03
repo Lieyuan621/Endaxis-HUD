@@ -97,13 +97,13 @@ internal static class CountdownRegionPicker
         };
         private readonly Border outline = new()
         {
+            Classes = { "hud-selection-outline" },
             IsVisible = false,
             IsHitTestVisible = false,
-            BorderThickness = new Thickness(2),
-            BorderBrush = Brushes.Gold,
         };
-        private readonly TextBlock prompt = new() { Text = PickerInstructions, Foreground = Brushes.White };
-        private readonly Button confirm = new() { Content = "确认选区", IsEnabled = false, IsDefault = true };
+        private readonly TextBlock prompt = new() { Text = PickerInstructions, TextWrapping = TextWrapping.Wrap };
+        private readonly Button confirm = new()
+            { Content = "确认选区", Classes = { "hud-primary" }, IsEnabled = false, IsDefault = true };
         private readonly Button reselect = new() { Content = "重新框选", IsEnabled = false };
         private readonly Border controls;
 
@@ -149,8 +149,7 @@ internal static class CountdownRegionPicker
 
             controls = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(245, 28, 29, 31)),
-                CornerRadius = new CornerRadius(8),
+                Classes = { "hud-panel" },
                 Padding = new Thickness(16, 12),
                 Margin = new Thickness(16),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -161,10 +160,9 @@ internal static class CountdownRegionPicker
                     Children =
                     {
                         prompt,
-                        new StackPanel
+                        new WrapPanel
                         {
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 8,
+                            Classes = { "hud-controls" },
                             Children = { confirm, reselect, cancel },
                         },
                     },

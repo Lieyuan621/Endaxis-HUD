@@ -1,7 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Avalonia;
-using Avalonia.Controls;
 using Endaxis.Hud.Core;
 
 namespace Endaxis.Hud.Desktop;
@@ -14,73 +12,40 @@ internal sealed record HudDesktopPreferences(
     bool ShowHeavy = true,
     bool ShowStatusEffects = true,
     bool CompactMode = false,
-    double HudOpacity = 1,
+    double HudOpacity = HudDesktopPreferences.DefaultHudOpacity,
     HudPlaybackMode Mode = HudPlaybackMode.Timed,
     int LayoutIndex = 0,
     int LabelIndex = 0,
-    HudWindowBounds? WindowBounds = null)
+    [property: JsonPropertyName("windowBounds")] HudWindowPosition? WindowPosition = null)
 {
+    internal const double DefaultHudOpacity = 0.5;
+    private const int CurrentAppearanceVersion = 1;
+
+    public int AppearanceVersion { get; init; }
+
     public HudDesktopPreferences Normalize() => this with
     {
         SecondsAhead = Limit(SecondsAhead, 1, 10, 3),
         StartDelaySeconds = Limit(StartDelaySeconds, 0, 10, 2),
         InputTolerance = Limit(InputTolerance, 0.05, 1, 0.25),
-        HudOpacity = Limit(HudOpacity, 0.2, 1, 1),
+        HudOpacity = Limit(HudOpacity, 0, 1, DefaultHudOpacity),
+        AppearanceVersion = Math.Max(AppearanceVersion, CurrentAppearanceVersion),
         Mode = Mode == HudPlaybackMode.Practice ? Mode : HudPlaybackMode.Timed,
         LayoutIndex = LayoutIndex is 0 or 1 ? LayoutIndex : 0,
         LabelIndex = LabelIndex is >= 0 and <= 2 ? LabelIndex : 0,
-        WindowBounds = WindowBounds?.HasValidSize == true ? WindowBounds : null,
     };
+
+    internal HudDesktopPreferences RestoreAppearance() =>
+        // Unversioned settings stored 1 even when the user never touched the opacity setting.
+        (AppearanceVersion == 0 && HudOpacity == 1
+            ? this with { HudOpacity = DefaultHudOpacity }
+            : this).Normalize();
 
     private static double Limit(double value, double min, double max, double fallback) =>
         double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
 }
 
-internal sealed record HudWindowBounds(int X, int Y, double Width, double Height, bool AutoHeight = true)
-{
-    internal bool HasValidSize =>
-        double.IsFinite(Width) && Width > 0 && double.IsFinite(Height) && Height > 0;
-
-    public static HudWindowBounds? Capture(Window window)
-    {
-        var bounds = new HudWindowBounds(window.Position.X, window.Position.Y,
-            window.ClientSize.Width, window.ClientSize.Height, window.SizeToContent.HasFlag(SizeToContent.Height));
-        return bounds.HasValidSize ? bounds : null;
-    }
-
-    public void Restore(Window window)
-    {
-        if (!HasValidSize)
-            return;
-
-        var screen = window.Screens.ScreenFromPoint(new PixelPoint(X, Y)) ?? window.Screens.Primary;
-        if (screen is null)
-            return;
-
-        var fitted = Fit(screen.WorkingArea, screen.Scaling);
-        window.Width = fitted.Width;
-        window.SizeToContent = AutoHeight ? SizeToContent.Height : SizeToContent.Manual;
-        if (!AutoHeight)
-            window.Height = fitted.Height;
-        window.WindowStartupLocation = WindowStartupLocation.Manual;
-        window.Position = new PixelPoint(fitted.X, fitted.Y);
-    }
-
-    internal HudWindowBounds Fit(PixelRect workArea, double scaling)
-    {
-        var width = Math.Min(Width, workArea.Width / scaling);
-        var height = Math.Min(Height, workArea.Height / scaling);
-        var widthInPixels = (int)Math.Ceiling(width * scaling);
-        var heightInPixels = (int)Math.Ceiling(height * scaling);
-        return this with
-        {
-            X = Math.Clamp(X, workArea.X, workArea.Right - Math.Min(widthInPixels, workArea.Width)),
-            Y = Math.Clamp(Y, workArea.Y, workArea.Bottom - Math.Min(heightInPixels, workArea.Height)),
-            Width = width,
-            Height = height,
-        };
-    }
-}
+internal sealed record HudWindowPosition(int X, int Y);
 
 internal sealed class HudDesktopPreferencesStore(string? path)
 {
@@ -105,7 +70,7 @@ internal sealed class HudDesktopPreferencesStore(string? path)
             {
                 using var stream = File.OpenRead(filePath);
                 return JsonSerializer.Deserialize(stream, HudDesktopJsonContext.Default.HudDesktopPreferences)?
-                    .Normalize() ?? new();
+                    .RestoreAppearance() ?? new();
             }
             catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
             {

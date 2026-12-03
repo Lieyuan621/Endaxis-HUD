@@ -25,10 +25,20 @@ public sealed class HudDesktopPreferencesTests
                 Mode = HudPlaybackMode.Practice,
                 LayoutIndex = 1,
                 LabelIndex = 2,
-                WindowBounds = new(-300, 40, 950, 280, AutoHeight: false),
+                WindowPosition = new(-300, 40),
             };
             store.Save(preferences);
-            Assert.Equal(preferences, store.Load());
+            Assert.Equal(preferences.Normalize(), store.Load());
+
+            File.WriteAllText(path, """
+                {"hudOpacity":1,"startDelaySeconds":3,"windowBounds":{"x":-300,"y":40,"width":950,"height":280,"autoHeight":false}}
+                """);
+            var upgraded = store.Load();
+            Assert.Equal(0.5, upgraded.HudOpacity);
+            Assert.Equal(3, upgraded.StartDelaySeconds);
+            Assert.Equal(new HudWindowPosition(-300, 40), upgraded.WindowPosition);
+            store.Save(upgraded with { HudOpacity = 1 });
+            Assert.Equal(1, store.Load().HudOpacity);
 
             File.WriteAllText(path, "{\"secondsAhead\":");
             Assert.Equal(new HudDesktopPreferences(), store.Load());
