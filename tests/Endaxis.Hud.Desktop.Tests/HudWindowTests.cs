@@ -7,7 +7,9 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using SkiaSharp;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -205,7 +207,6 @@ public sealed class HudWindowTests
             Assert.Equal(new CornerRadius(0), play.CornerRadius);
             Assert.Equal(new CornerRadius(0), Find<Border>(window, "PlaybackSummary").CornerRadius);
             Assert.Equal(Color.Parse("#F2DC87"), Assert.IsAssignableFrom<ISolidColorBrush>(play.Foreground).Color);
-            var singleHeight = strip.Height;
             Assert.Equal(0, layout.SelectedIndex);
             Assert.False(labels.IsEffectivelyVisible);
             Assert.False(layout.IsEffectivelyVisible);
@@ -214,7 +215,16 @@ public sealed class HudWindowTests
             Assert.True(layout.IsEffectivelyVisible);
 
             labels.SelectedIndex = 2;
+            var singleHeight = strip.Height;
             layout.SelectedIndex = 1;
+            var heightSetting = Find<ListBox>(window, "CueHeightSetting");
+            Assert.Equal(0, heightSetting.SelectedIndex);
+            var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary!;
+            var scale = HudWindow.GetCueScale(HudCueHeight.Auto, screen.WorkingArea.Height / screen.Scaling, singleHeight, 4);
+            Assert.Equal(Math.Ceiling(singleHeight * scale) * 4, strip.Height);
+            heightSetting.SelectedIndex = (int)HudCueHeight.Compact;
+            Assert.Equal(Math.Ceiling(singleHeight * 0.75) * 4, strip.Height);
+            heightSetting.SelectedIndex = (int)HudCueHeight.Standard;
             Assert.Equal(singleHeight * 4, strip.Height);
             Dispatcher.UIThread.RunJobs();
             var dividers = CueDividers(strip).ToArray();
@@ -271,13 +281,36 @@ public sealed class HudWindowTests
             Assert.True(window.TryLoad(plan));
             Assert.Contains("同帧连携", Find<TextBlock>(window, "RelatedActions").Text);
             Assert.Equal("2.0s", Find<TextBlock>(window, "ClockValue").Text);
+            Click(window, "SettingsButton");
+            Find<ListBox>(window, "CueHeightSetting").SelectedIndex = (int)HudCueHeight.Compact;
+            Dispatcher.UIThread.RunJobs();
+            var strip = Find<Canvas>(window, "CueStrip");
+            var badge = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
+                border => border.IsEffectivelyVisible && border.Classes.Contains("hud-cue-count"));
+            Assert.Equal("+1", Assert.IsType<TextBlock>(badge.Child).Text);
+            var marker = Assert.Single(Assert.IsType<Grid>(badge.Parent).Children.OfType<Border>(),
+                border => border.Classes.Contains("hud-cue"));
+            var left = marker.TranslatePoint(default, strip)!.Value;
+            var right = marker.TranslatePoint(new Point(marker.Bounds.Width, marker.Bounds.Height), strip)!.Value;
+            Assert.Equal(marker.Width * 0.75, right.X - left.X, 5);
+            Assert.InRange((left.X + right.X) / 2 - Canvas.GetLeft(Find<Border>(window, "CueGate")), -0.5, 0.5);
+            Assert.InRange(right.Y, 1, strip.Height);
+            AssertReadyKey("1");
             Click(window, "PlayButton");
             clock.Now = 2_600;
             window.RenderPlayback();
             Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
+            AssertReadyKey("E");
             clock.Now = 3_000;
             window.RenderPlayback();
             Assert.Equal("已完成", Find<TextBlock>(window, "ActionName").Text);
+
+            void AssertReadyKey(string key)
+            {
+                var ready = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
+                    border => border.Classes.Contains("hud-keycap-ready"));
+                Assert.Equal(key, Assert.IsType<TextBlock>(ready.Child).Text);
+            }
         }
         finally
         {
@@ -296,14 +329,17 @@ public sealed class HudWindowTests
                 ,{"id":"op4","slot":4,"name":"队员丁"}
                 """, extraActions: """
                 ,{"id":"basic","trackId":"op","type":"basicAttack","name":"普通攻击","actionLabel":"A1","startMs":-400,"endMs":0}
-                ,{"id":"dive","trackId":"op","type":"dive","name":"下落攻击","startMs":-300,"endMs":0}
-                ,{"id":"finisher","trackId":"op","type":"finisher","name":"处决","startMs":-200,"endMs":0}
+                ,{"id":"dive","trackId":"op","type":"dive","name":"下落攻击","icon":"assets/action.png","startMs":-300,"endMs":0}
+                ,{"id":"finisher","trackId":"op","type":"finisher","name":"处决","icon":"assets/action.png","startMs":-200,"endMs":0}
                 ,{"id":"ultimate","trackId":"op4","type":"ultimate","name":"终结技","startMs":300,"endMs":400}
                 ,{"id":"switch","trackId":"op4","type":"switch","name":"切人","startMs":500,"endMs":500}
-                """);
+                """, includeActionIcon: true);
             Assert.True(window.TryLoad(plan));
             Dispatcher.UIThread.RunJobs();
             var strip = Find<Canvas>(window, "CueStrip");
+            Click(window, "SettingsButton");
+            Find<ListBox>(window, "CueLayout").SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
             var keyboard = CueLabels();
             Assert.DoesNotContain("鼠标左键", keyboard);
             Assert.Contains("1", keyboard);
@@ -314,10 +350,21 @@ public sealed class HudWindowTests
                 border.Classes.Contains("hud-combo-keycap"));
             var caption = Assert.IsType<TextBlock>(cap.Child);
             Assert.Equal(TextAlignment.Center, caption.TextAlignment);
-            AssertActionTag("下落", "#69C0FF");
-            AssertActionTag("处决", "#A61D24");
+            Assert.Equal(13, caption.FontSize);
+            Assert.InRange(cap.Bounds.Height, 20, 24);
+            var first = FindKeycap("1");
+            Assert.Equal(Color.Parse("#FFD700"), Assert.IsAssignableFrom<ISolidColorBrush>(first.Background).Color);
+            Assert.Equal(Color.Parse("#18181C"),
+                Assert.IsAssignableFrom<ISolidColorBrush>(Assert.IsType<TextBlock>(first.Child).Foreground).Color);
+            Assert.NotEqual(Color.Parse("#FFD700"), Assert.IsAssignableFrom<ISolidColorBrush>(cap.Background).Color);
+            AssertFits(FindKeycap("4 (Hold)"));
+            AssertActionColors();
 
-            Click(window, "SettingsButton");
+            var height = Find<ListBox>(window, "CueHeightSetting");
+            height.SelectedIndex = (int)HudCueHeight.Compact;
+            Dispatcher.UIThread.RunJobs();
+            AssertFits(FindKeycap("4 (Hold)"));
+            height.SelectedIndex = (int)HudCueHeight.Standard;
             var preference = Find<ListBox>(window, "CueLabels");
             preference.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
@@ -327,24 +374,76 @@ public sealed class HudWindowTests
             Assert.Contains("RB", controller);
             Assert.Contains("LB+A (Hold)", controller);
             Assert.Contains("LB+↓", controller);
-            AssertActionTag("下落", "#69C0FF");
-            AssertActionTag("处决", "#A61D24");
+            AssertFits(FindKeycap("LB+A (Hold)"));
+            height.SelectedIndex = (int)HudCueHeight.Compact;
+            Dispatcher.UIThread.RunJobs();
+            var compact = Assert.IsType<TextBlock>(FindKeycap("LB+A (Hold)").Child);
+            Assert.InRange(compact.FontSize * 0.75, 11, 13);
+            AssertFits(FindKeycap("LB+A (Hold)"));
+            AssertFits(FindKeycap("LB+↓"));
+            AssertActionColors();
 
             preference.SelectedIndex = 2;
             Dispatcher.UIThread.RunJobs();
             Assert.Contains("A1", CueLabels());
-            AssertActionTag("下落攻击", "#69C0FF");
-            AssertActionTag("处决", "#A61D24");
+            AssertActionColors();
 
-            void AssertActionTag(string text, string color)
+            Border FindKeycap(string text) => Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-keycap") && border.Child is TextBlock { Text: var label } && label == text);
+
+            static void AssertFits(Border keycap)
             {
-                var tag = Assert.Single(strip.GetVisualDescendants().OfType<Border>(), border =>
-                    border.Classes.Contains("hud-keycap") && border.Child is TextBlock { Text: var label } && label == text);
-                Assert.Equal(Color.Parse(color), Assert.IsAssignableFrom<ISolidColorBrush>(tag.Background).Color);
+                var label = Assert.IsType<TextBlock>(keycap.Child);
+                var measured = new FormattedText(label.Text!, System.Globalization.CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight, new Typeface(label.FontFamily, label.FontStyle, label.FontWeight),
+                    label.FontSize, label.Foreground);
+                Assert.InRange(measured.Width, 1, label.Bounds.Width + 0.5);
+                Assert.InRange(measured.Height, 1, label.Bounds.Height + 0.5);
+            }
+
+            void AssertActionColors()
+            {
+                Assert.DoesNotContain(CueLabels(), label => label is "下落" or "下落攻击" or "处决");
+                AssertMarker("#69C0FF", "#18181C");
+                AssertMarker("#A61D24", "#F0F0F0");
+            }
+
+            void AssertMarker(string background, string foreground)
+            {
+                var marker = Assert.Single(strip.GetVisualDescendants().OfType<Border>(), border =>
+                    border.Classes.Contains("hud-cue") &&
+                    border.Background is ISolidColorBrush brush && brush.Color == Color.Parse(background));
+                var symbol = Assert.IsType<Avalonia.Controls.Shapes.Ellipse>(marker.Child);
+                Assert.IsType<ImageBrush>(symbol.OpacityMask);
+                Assert.Equal(Color.Parse(foreground), Assert.IsAssignableFrom<ISolidColorBrush>(symbol.Fill).Color);
             }
 
             string?[] CueLabels() => strip.GetVisualDescendants().OfType<TextBlock>()
                 .Where(text => text.IsEffectivelyVisible).Select(text => text.Text).ToArray();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(156, 104, 156, 104)]
+    [InlineData(512, 256, 256, 128)]
+    public void WebpAvatarKeepsUsableResolution(int width, int height, int expectedWidth, int expectedHeight)
+    {
+        using var source = new SKBitmap(width, height);
+        source.Erase(SKColors.White);
+        using var webp = source.Encode(SKEncodedImageFormat.Webp, 100);
+        using var plan = MakePackage(avatar: webp.ToArray());
+
+        var window = new HudWindow();
+        window.Show();
+        try
+        {
+            Assert.True(window.TryLoad(plan));
+            var avatar = Assert.IsAssignableFrom<Bitmap>(Find<Image>(window, "OperatorAvatar").Source);
+            Assert.Equal(new PixelSize(expectedWidth, expectedHeight), avatar.PixelSize);
         }
         finally
         {
@@ -397,7 +496,7 @@ public sealed class HudWindowTests
     }
 
     private static MemoryStream MakePackage(string extraActions = "", string extraTracks = "",
-        string firstCost = "", string resources = "")
+        string firstCost = "", string resources = "", bool includeActionIcon = false, byte[]? avatar = null)
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -407,7 +506,7 @@ public sealed class HudWindowTests
                 entry.Write($$"""
                     {
                       "kind":"EndaxisHudPlan","schemaVersion":1,"name":"练习方案","startMs":-500,"endMs":500,
-                      "tracks":[{"id":"op","slot":1,"name":"队员甲","avatar":"assets/avatar.png"}{{extraTracks}}],
+                      "tracks":[{"id":"op","slot":1,"name":"队员甲","avatar":"assets/avatar.webp"}{{extraTracks}}],
                       "actions":[
                         {"id":"first","trackId":"op","type":"battleSkill","name":"准备战技","startMs":-500,"endMs":0{{firstCost}}},
                         {"id":"second","trackId":"op","type":"comboSkill","name":"结束连携","startMs":100,"endMs":500}
@@ -415,6 +514,17 @@ public sealed class HudWindowTests
                       ]{{resources}}
                     }
                     """);
+            }
+            if (avatar is not null)
+            {
+                using var entry = zip.CreateEntry("assets/avatar.webp").Open();
+                entry.Write(avatar);
+            }
+            if (includeActionIcon)
+            {
+                using var icon = zip.CreateEntry("assets/action.png").Open();
+                icon.Write(Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4DwQMQAAAGe8D/WzIlAgAAAAASUVORK5CYII="));
             }
         }
         stream.Position = 0;

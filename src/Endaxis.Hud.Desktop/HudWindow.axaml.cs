@@ -15,7 +15,7 @@ namespace Endaxis.Hud.Desktop;
 
 public sealed partial class HudWindow : Window
 {
-    private const int ThumbnailSize = 72;
+    private const int MaxCachedIconSize = 256;
     private const double CueRowHeight = 86;
     private const double CueTopInset = 14;
     private const long CueFocusMs = 1200;
@@ -435,10 +435,15 @@ public sealed partial class HudWindow : Window
             return;
         var snapshot = player?.Snapshot();
         var mode = snapshot?.Mode ?? HudPlaybackMode.Timed;
-        var cueFrame = snapshot is { } state && player is { } current
-            ? cueTimeline?.Project(mode, state.PositionMs, current.PracticeIndex, CueStrip.Bounds.Width,
-                staggered: preferences.LayoutIndex == 1, secondsAhead: preferences.SecondsAhead, destination: playbackFrame)
-            : null;
+        CueFrame? cueFrame = null;
+        if (snapshot is { } state && player is { } current && cueTimeline is { } timeline)
+        {
+            var staggered = preferences.LayoutIndex == 1;
+            var scale = GetCueScale(preferences.CueHeight, playbackWorkAreaHeight,
+                UnscaledCueRowHeight, timeline.GetRowCount(mode, staggered));
+            cueFrame = timeline.Project(mode, state.PositionMs, current.PracticeIndex, CueStrip.Bounds.Width,
+                staggered, preferences.SecondsAhead, playbackFrame, scale, gamepadKeycaps: preferences.LabelIndex == 1);
+        }
         var action = snapshot?.IsFinished == true ? null : cueFrame?.NextGroup.FirstOrDefault();
         var actionChanged = !ReferenceEquals(action, shownAction);
         if (actionChanged)
@@ -548,7 +553,7 @@ public sealed partial class HudWindow : Window
         }
         if (frame is null)
             return;
-        var rowHeight = CueRowHeight + (preferences.ShowStatusEffects ? 16 : 0);
+        var rowHeight = Math.Ceiling(UnscaledCueRowHeight * frame.Scale);
         CueStrip.Height = CueGate.Height = frame.RowCount * rowHeight;
         LayoutCueDividers(frame.RowCount - 1, rowHeight);
         Canvas.SetLeft(CueGate, frame.GateX);
@@ -566,11 +571,11 @@ public sealed partial class HudWindow : Window
                 cueViews.Add(cue.Action.Id, view);
                 CueStrip.Children.Add(view.Root);
             }
-            var isBasic = cue.Action.Type == "basicAttack" && !cue.Action.HeavyAttack;
+            var isBasic = LegacyCueTimeline.IsNormalAttack(cue.Action);
             view.Root.ZIndex = (isBasic ? 0 : frame.Cues.Count) + frame.Cues.Count - index;
-            view.Offset.X = cue.CenterX - view.Root.Width / 2;
-            Canvas.SetTop(view.Root, CueTopInset + cue.Row * rowHeight);
-            const double iconRadius = LegacyCueTimeline.IconSize / 2;
+            view.Offset.X = cue.CenterX - view.Root.Width * frame.Scale / 2;
+            Canvas.SetTop(view.Root, CueTopInset * frame.Scale + cue.Row * rowHeight);
+            var iconRadius = LegacyCueTimeline.IconSize * frame.Scale / 2;
             var remainingMs = timedPosition is { } position ? cue.Action.StartMs - position : 0;
             var isFocused = remainingMs <= CueFocusMs && group?.Contains(cue.Action) == true;
             if (cue.IsPast)
@@ -585,7 +590,7 @@ public sealed partial class HudWindow : Window
                 var deemphasizedAttack = timedPosition.HasValue && isBasic && !isFocused;
                 view.Root.Opacity = deemphasizedAttack ? distantOpacity * 0.76 : distantOpacity;
             }
-            UpdateCueView(view, cue, isFocused, now);
+            UpdateCueView(view, cue, isFocused, now, frame.Scale);
         }
         expiredCueIds.Clear();
         foreach (var id in cueViews.Keys)
@@ -722,13 +727,13 @@ public sealed partial class HudWindow : Window
         if (decoded is null)
             return null;
         var max = Math.Max(info.Width, info.Height);
-        if (max <= ThumbnailSize)
+        if (max <= MaxCachedIconSize)
             return CopyBitmap(decoded);
 
-        var width = Math.Max(1, info.Width * ThumbnailSize / max);
-        var height = Math.Max(1, info.Height * ThumbnailSize / max);
+        var width = Math.Max(1, info.Width * MaxCachedIconSize / max);
+        var height = Math.Max(1, info.Height * MaxCachedIconSize / max);
         using var scaled = decoded.Resize(new SKImageInfo(width, height, info.ColorType, info.AlphaType),
-            new SKSamplingOptions(SKFilterMode.Linear));
+            new SKSamplingOptions(SKCubicResampler.Mitchell));
         return scaled is null ? null : CopyBitmap(scaled);
     }
 

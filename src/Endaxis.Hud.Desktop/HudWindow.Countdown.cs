@@ -66,11 +66,11 @@ public sealed partial class HudWindow
         CountdownSelectButton.IsEnabled = available && !armed;
         CountdownClearButton.IsEnabled = !armed && countdownPicker is null && countdownReference is not null;
         CountdownArmButton.IsEnabled = armed || (available && countdownReference is not null);
-        CountdownArmButton.Content = armed ? "解除布防" : "布防";
+        CountdownArmButton.Content = armed ? "停止识别" : "开始识别";
         CountdownArmButton.Classes.Set("hud-selected", armed);
         CountdownSelectButton.Content = countdownReference is null ? "框选图样" : "重新框选";
         CountdownStatus.Text = countdownMessage ?? (available
-            ? countdownReference is null ? "框选游戏倒计时中会再次出现的固定图样。" : "选区已保存，可开始布防。"
+            ? countdownReference is null ? "框选游戏倒计时中会再次出现的固定图样。" : "选区已保存，可以开始识别。"
             : "打开有动作的提示包，并暂停在定时模式。");
         CountdownIndicator.Text = armed ? countdownMessage : null;
         CountdownIndicator.IsVisible = armed && !SettingsPanel.IsVisible;
@@ -208,7 +208,7 @@ public sealed partial class HudWindow
                         {
                             CountdownDetectionPhase.WaitingForClear => "图样已经出现，等待它消失…",
                             CountdownDetectionPhase.Confirming => "检测到图样，正在确认…",
-                            _ => "已布防，等待游戏倒计时图样…",
+                            _ => "正在等待游戏倒计时图样…",
                         });
                 }, clock, watch.Token);
 
@@ -227,7 +227,7 @@ public sealed partial class HudWindow
             }
             else
             {
-                countdownMessage = "播放或显示状态已变更，请重新布防。";
+                countdownMessage = "播放或显示状态已变更，请重新开始识别。";
                 SetNotice(countdownMessage);
             }
             RenderPlayback();
@@ -262,7 +262,7 @@ public sealed partial class HudWindow
         StopCountdownWatch();
         var resolved = countdownReference.ResolveRegion(Screens.All) is not null;
         ShowCountdownStatus(!resolved ? "原选区的显示器或显示设置已变更，请重新框选。"
-            : armed ? "显示设置已变更，请重新布防。" : countdownMessage);
+            : armed ? "显示设置已变更，请重新开始识别。" : countdownMessage);
         if (armed && countdownMessage is { } text)
         {
             SetNotice(text);

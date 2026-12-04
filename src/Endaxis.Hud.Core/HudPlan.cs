@@ -7,11 +7,7 @@ public sealed record HudTrack(string Id, int Slot, string Name, string? Avatar =
 public sealed record HudAction(
     string Id, string TrackId, string Type, string Name, long StartMs, long EndMs,
     string? Icon = null, bool HeavyAttack = false, double? SpCost = null,
-    string? ActionLabel = null, string? Element = null,
-    IReadOnlyList<HudActionEffect>? StatusEffects = null);
-
-public sealed record HudActionEffect(
-    string Result, string? From = null, string? Icon = null, string? FromIcon = null);
+    string? ActionLabel = null, string? Element = null);
 
 public sealed record HudResourcePoint(long TimeMs, double Value);
 public sealed record HudSkillPoints(double Max, IReadOnlyList<HudResourcePoint> Points);

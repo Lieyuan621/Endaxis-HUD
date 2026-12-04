@@ -38,12 +38,11 @@ public sealed class HudPackageTests
         Assert.Null(package.Plan.Actions[0].SpCost);
         Assert.Null(package.Plan.Actions[0].ActionLabel);
         Assert.Null(package.Plan.Actions[0].Element);
-        Assert.Null(package.Plan.Actions[0].StatusEffects);
         Assert.Null(package.Plan.Resources.EnemyBuffs);
     }
 
     [Fact]
-    public void ReadsOptionalLegacyCueDataInVersionOnePackages()
+    public void ReadsVersionOnePackageWithRetiredActionStatusEffects()
     {
         const string manifest = """
             {"kind":"EndaxisHudPlan","schemaVersion":1,"name":"排轴","startMs":-500,"endMs":1000,
@@ -62,18 +61,16 @@ public sealed class HudPackageTests
         Assert.Equal(35.5, action.SpCost);
         Assert.Equal("战技", action.ActionLabel);
         Assert.Equal("cryo", action.Element);
-        var effect = Assert.Single(action.StatusEffects!);
-        Assert.Equal(new HudActionEffect("冻结", "灼热附着", "assets/a.webp", "assets/missing.png"), effect);
-        Assert.Equal(new byte[] { 1, 2 }, package.FindAsset(effect.Icon)!.Value.ToArray());
-        Assert.Null(package.FindAsset(effect.FromIcon));
+        var enemyBuff = Assert.Single(package.Plan.Resources!.EnemyBuffs!);
         Assert.Equal(
             new HudEnemyBuff("frozen:4", "frozen", "冻结", 100, 750, 2, 2, "assets/a.webp", 1, 4, "stackChanged"),
-            Assert.Single(package.Plan.Resources!.EnemyBuffs!));
+            enemyBuff);
+        Assert.Equal(new byte[] { 1, 2 }, package.FindAsset(enemyBuff.Icon)!.Value.ToArray());
     }
 
     [Theory]
     [InlineData("\"spCost\":-1,")]
-    [InlineData("\"statusEffects\":[{\"result\":\"冻结\",\"icon\":\"assets/../unsafe.png\"}],")]
+    [InlineData("\"icon\":\"assets/../unsafe.png\",")]
     public void RejectsInvalidOptionalActionData(string fields)
     {
         using var zip = Zip(Plan.Replace("\"id\":\"a\",", fields + "\"id\":\"a\",", StringComparison.Ordinal));

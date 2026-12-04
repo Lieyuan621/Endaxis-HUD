@@ -100,6 +100,16 @@
                   <ListBoxItem>按干员分行</ListBoxItem>
                 </ListBox>
               </StackPanel>
+              <StackPanel Classes="hud-field">
+                <TextBlock Text="轨道高度" />
+                <ListBox x:Name="CueHeightSetting" Classes="hud-choices" AutomationProperties.Name="轨道高度"
+                         SelectedIndex="0" SelectionMode="AlwaysSelected"
+                         ToolTip.Tip="自动根据显示器可用高度与轨道数量调整">
+                  <ListBoxItem>自动</ListBoxItem>
+                  <ListBoxItem>紧凑</ListBoxItem>
+                  <ListBoxItem>标准</ListBoxItem>
+                </ListBox>
+              </StackPanel>
             </WrapPanel>
             <WrapPanel ItemSpacing="12" LineSpacing="8">
               <StackPanel Classes="hud-field">
@@ -128,7 +138,6 @@
             <WrapPanel ItemSpacing="14" LineSpacing="4">
               <CheckBox x:Name="BasicInput" IsChecked="True" Content="普通攻击类" />
               <CheckBox x:Name="HeavyInput" IsChecked="True" Content="重击" />
-              <CheckBox x:Name="StatusInput" IsChecked="True" Content="动作状态效果" />
               <CheckBox x:Name="CompactInput" Content="精简模式" />
             </WrapPanel>
             <TextBlock x:Name="ShortcutStatus" Classes="hud-caption hud-status" TextWrapping="Wrap" />
@@ -147,14 +156,15 @@
                            Classes="hud-muted hud-caption" />
                 <WrapPanel Classes="hud-controls">
                   <Button x:Name="CountdownSelectButton" Content="框选图样" />
-                  <Button x:Name="CountdownArmButton" Classes="hud-primary" Content="布防" />
+                  <Button x:Name="CountdownArmButton" Classes="hud-primary" Content="开始识别" />
                   <Button x:Name="CountdownClearButton" Classes="hud-danger" Content="清除图样" />
                 </WrapPanel>
               </StackPanel>
             </Border>
           </StackPanel>
         </Border>
-        <Border x:Name="PlaybackSummary" IsVisible="False" Padding="10,5">
+        <Border x:Name="PlaybackSummary" IsVisible="False" Padding="10,5"
+                RenderOptions.BitmapInterpolationMode="MediumQuality">
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
                 SizeChanged="OnReadoutSizeChanged">
             <Grid Width="268" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto">
@@ -197,7 +207,7 @@
       </StackPanel>
     </Border>
     <Canvas x:Name="CueStrip" Classes="hud-gutter" Height="66" ClipToBounds="True"
-            Background="Transparent" IsVisible="False">
+            Background="Transparent" IsVisible="False" RenderOptions.BitmapInterpolationMode="MediumQuality">
       <Border x:Name="CueGate" Width="1" Height="60" Background="{DynamicResource HudAccentBrush}"
               IsHitTestVisible="False" />
     </Canvas>

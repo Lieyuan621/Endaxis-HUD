@@ -4,19 +4,21 @@ using Endaxis.Hud.Core;
 
 namespace Endaxis.Hud.Desktop;
 
+internal enum HudCueHeight { Auto, Compact, Standard }
+
 internal sealed record HudDesktopPreferences(
     double SecondsAhead = 3,
     double StartDelaySeconds = 2,
     double InputTolerance = 0.25,
     bool ShowBasic = true,
     bool ShowHeavy = true,
-    bool ShowStatusEffects = true,
     bool CompactMode = false,
     double HudOpacity = HudDesktopPreferences.DefaultHudOpacity,
     HudPlaybackMode Mode = HudPlaybackMode.Timed,
     int LayoutIndex = 0,
     int LabelIndex = 0,
-    [property: JsonPropertyName("windowBounds")] HudWindowPosition? WindowPosition = null)
+    [property: JsonPropertyName("windowBounds")] HudWindowPosition? WindowPosition = null,
+    HudCueHeight CueHeight = HudCueHeight.Auto)
 {
     internal const double DefaultHudOpacity = 0.5;
     private const int CurrentAppearanceVersion = 1;
@@ -33,6 +35,7 @@ internal sealed record HudDesktopPreferences(
         Mode = Mode == HudPlaybackMode.Practice ? Mode : HudPlaybackMode.Timed,
         LayoutIndex = LayoutIndex is 0 or 1 ? LayoutIndex : 0,
         LabelIndex = LabelIndex is >= 0 and <= 2 ? LabelIndex : 0,
+        CueHeight = CueHeight is HudCueHeight.Compact or HudCueHeight.Standard ? CueHeight : HudCueHeight.Auto,
     };
 
     internal HudDesktopPreferences RestoreAppearance() =>

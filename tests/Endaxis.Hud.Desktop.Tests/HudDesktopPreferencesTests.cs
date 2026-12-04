@@ -20,21 +20,22 @@ public sealed class HudDesktopPreferencesTests
                 HudOpacity = 0.7,
                 ShowBasic = false,
                 ShowHeavy = false,
-                ShowStatusEffects = false,
                 CompactMode = true,
                 Mode = HudPlaybackMode.Practice,
                 LayoutIndex = 1,
                 LabelIndex = 2,
+                CueHeight = HudCueHeight.Compact,
                 WindowPosition = new(-300, 40),
             };
             store.Save(preferences);
             Assert.Equal(preferences.Normalize(), store.Load());
 
             File.WriteAllText(path, """
-                {"hudOpacity":1,"startDelaySeconds":3,"windowBounds":{"x":-300,"y":40,"width":950,"height":280,"autoHeight":false}}
+                {"hudOpacity":1,"startDelaySeconds":3,"showStatusEffects":false,"windowBounds":{"x":-300,"y":40,"width":950,"height":280,"autoHeight":false}}
                 """);
             var upgraded = store.Load();
             Assert.Equal(0.5, upgraded.HudOpacity);
+            Assert.Equal(HudCueHeight.Auto, upgraded.CueHeight);
             Assert.Equal(3, upgraded.StartDelaySeconds);
             Assert.Equal(new HudWindowPosition(-300, 40), upgraded.WindowPosition);
             store.Save(upgraded with { HudOpacity = 1 });

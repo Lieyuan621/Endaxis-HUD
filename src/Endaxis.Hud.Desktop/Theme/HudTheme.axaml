@@ -323,10 +323,18 @@
     <Setter Property="FontFamily" Value="Consolas, Monaco, monospace" />
     <Setter Property="FontSize" Value="9" />
     <Setter Property="FontWeight" Value="Bold" />
-    <!-- Balance the glyphs within the line box. -->
+  </Style>
+  <Style Selector="Border.hud-keycap:not(.hud-operation-keycap) > TextBlock">
+    <!-- Balance the small count glyphs within their line box. -->
     <Setter Property="RenderTransform">
       <TranslateTransform Y="1" />
     </Setter>
+  </Style>
+  <Style Selector="Border.hud-operation-keycap">
+    <Setter Property="Background" Value="{DynamicResource HudPanelBrush}" />
+  </Style>
+  <Style Selector="Border.hud-operation-keycap > TextBlock">
+    <Setter Property="FontFamily" Value="Segoe UI, Arial, sans-serif" />
   </Style>
   <Style Selector="Border.hud-combo-keycap">
     <Setter Property="Background" Value="{DynamicResource HudComboKeycapBackgroundBrush}" />
@@ -342,16 +350,12 @@
   <Style Selector="Border.hud-switch-keycap > TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource HudSwitchKeycapAccentBrush}" />
   </Style>
-  <Style Selector="Border.hud-dive-keycap">
-    <Setter Property="Background" Value="{DynamicResource HudDiveAccentBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource HudDiveAccentBrush}" />
+  <Style Selector="Border.hud-operation-keycap.hud-keycap-ready">
+    <Setter Property="Background" Value="{DynamicResource HudAccentBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudAccentBrush}" />
   </Style>
-  <Style Selector="Border.hud-dive-keycap > TextBlock">
+  <Style Selector="Border.hud-operation-keycap.hud-keycap-ready > TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource HudPanelBrush}" />
-  </Style>
-  <Style Selector="Border.hud-finisher-keycap">
-    <Setter Property="Background" Value="{DynamicResource HudFinisherAccentBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource HudFinisherAccentBrush}" />
   </Style>
   <Style Selector="ProgressBar.hud-meter">
     <Setter Property="Background" Value="{DynamicResource HudDividerBrush}" />

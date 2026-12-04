@@ -145,20 +145,7 @@ public sealed class HudPackage
                 !IsOptionalText(action.ActionLabel) || !IsOptionalText(action.Element))
                 throw Invalid("Invalid action cue data.");
 
-            if (action.StatusEffects is not { } effects)
-            {
-                actions.Add(action);
-                continue;
-            }
-
-            foreach (var effect in effects)
-            {
-                if (effect is null || !IsText(effect.Result) || !IsOptionalText(effect.From))
-                    throw Invalid("Invalid action status effect.");
-                ValidateAssetReference(effect.Icon);
-                ValidateAssetReference(effect.FromIcon);
-            }
-            actions.Add(action with { StatusEffects = Freeze(effects) });
+            actions.Add(action);
         }
 
         return new HudPlan(document.Name, document.StartMs, document.EndMs,

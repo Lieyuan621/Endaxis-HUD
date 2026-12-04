@@ -9,11 +9,20 @@ namespace Endaxis.Hud.Desktop;
 
 public sealed partial class HudWindow
 {
-    private sealed record CueView(StackPanel Root, TranslateTransform Offset, Border Marker, TextBlock? ActionLabel);
+    private const double KeycapFontSize = 13;
+    private const double MinScaledKeycapFontSize = 11;
+    private const double OperationKeycapHeight = 22;
+
+    private sealed record CueView(StackPanel Root, ScaleTransform Scale, TranslateTransform Offset, Border Marker,
+        TextBlock? ActionLabel, Border? Keycap, Border CountBadge)
+    {
+        public int AdditionalCount { get; set; }
+    }
     private sealed record ResourceMeter(StackPanel Panel, TextBlock Label, ProgressBar Bar);
     private readonly IBrush activeCueBrush = HudTheme.Brush("HudAccentBrush");
     private readonly IBrush confirmedCueBrush = HudTheme.Brush("HudSuccessBrush");
     private readonly IBrush cueTextBrush = HudTheme.Brush("HudTextBrush");
+    private readonly IBrush cuePanelBrush = HudTheme.Brush("HudPanelBrush");
     private readonly IBrush cueMutedBrush = HudTheme.Brush("HudMutedBrush");
     private readonly IBrush cueDividerBrush = HudTheme.Brush("HudDividerBrush");
     private readonly IBrush diveCueBrush = HudTheme.Brush("HudDiveAccentBrush");
@@ -89,21 +98,32 @@ public sealed partial class HudWindow
         const double diameter = LegacyCueTimeline.IconSize;
         var icon = action.Icon is { } path ? GetIcon(path) : null;
         var avatar = FindTrack(action)?.Avatar is { } avatarPath ? GetIcon(avatarPath) : null;
+        var actionFill = action.Type is "dive" or "finisher" ? ElementBrush(action) : null;
+        var symbolBrush = action.Type == "dive" ? cuePanelBrush : cueTextBrush;
+        var image = icon is not null && !ReferenceEquals(icon, avatar)
+            ? new ImageBrush { Source = icon, Stretch = Stretch.Uniform } : null;
         var marker = new Border
         {
             Classes = { "hud-cue" },
             Width = diameter, Height = diameter, CornerRadius = new CornerRadius(diameter / 2),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Child = icon is not null && !ReferenceEquals(icon, avatar)
-                ? new Ellipse { Fill = new ImageBrush { Source = icon, Stretch = Stretch.Uniform } }
+            Child = image is not null
+                ? new Ellipse
+                {
+                    Fill = actionFill is null ? image : symbolBrush,
+                    OpacityMask = actionFill is null ? null : image,
+                }
                 : new TextBlock
                 {
-                    Text = ActionSymbol(action), FontSize = 22,
+                    Text = ActionSymbol(action), FontSize = 22, Foreground = symbolBrush,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 },
         };
+        if (actionFill is not null)
+            marker.Background = actionFill;
+
         var emblem = new Grid
         {
             Width = diameter + 10, Height = diameter + 5,
@@ -117,73 +137,75 @@ public sealed partial class HudWindow
                 Fill = new ImageBrush { Source = avatar, Stretch = Stretch.UniformToFill },
             });
 
+        var countBadge = CreateCueBadge("");
+        countBadge.Classes.Add("hud-cue-count");
+        countBadge.HorizontalAlignment = HorizontalAlignment.Right;
+        countBadge.VerticalAlignment = VerticalAlignment.Top;
+        countBadge.IsVisible = false;
+        emblem.Children.Add(countBadge);
+
+        var scale = new ScaleTransform();
         var offset = new TranslateTransform();
         var root = new StackPanel
         {
-            IsHitTestVisible = false, Width = 68, Spacing = 1, RenderTransform = offset,
+            IsHitTestVisible = false, Width = LegacyCueTimeline.GetCueWidth(action, preferences.LabelIndex == 1),
+            Spacing = 1,
+            RenderTransformOrigin = RelativePoint.TopLeft,
+            RenderTransform = new TransformGroup { Children = { scale, offset } },
             Children = { emblem },
         };
         TextBlock? actionLabel = null;
-        if (CreateSpecialActionTag(action) is { } tag)
+        Border? keycap = null;
+        if (actionFill is null)
         {
-            root.Children.Add(tag);
+            if (preferences.LabelIndex == 2)
+            {
+                actionLabel = new TextBlock { Classes = { "hud-track-caption" }, Text = action.ActionLabel ?? action.Name };
+                root.Children.Add(actionLabel);
+            }
+            else if (OperationKeyLabel(action) is { } label)
+            {
+                keycap = CreateOperationKeycap(action, label);
+                root.Children.Add(keycap);
+            }
         }
-        else if (preferences.LabelIndex == 2)
-        {
-            actionLabel = new TextBlock { Classes = { "hud-track-caption" }, Text = action.ActionLabel ?? action.Name };
-            root.Children.Add(actionLabel);
-        }
-        else if (CreateOperationKeycap(action) is { } keycap)
-        {
-            root.Children.Add(keycap);
-        }
-        if (CreateCueEffects(action) is { } effects)
-            root.Children.Add(effects);
-        return new CueView(root, offset, marker, actionLabel);
+        return new CueView(root, scale, offset, marker, actionLabel, keycap, countBadge);
     }
 
-    private Border? CreateOperationKeycap(HudAction action)
+    private static Border CreateOperationKeycap(HudAction action, string label)
     {
-        if (OperationKeyLabel(action) is not { } label)
-            return null;
-
-        var gamepad = preferences.LabelIndex == 1;
         var keycap = CreateCueBadge(label);
-        keycap.Width = action.Type switch
-        {
-            "ultimate" => double.NaN,
-            "comboSkill" => gamepad ? 24 : 20,
-            "switch" => gamepad ? 40 : 28,
-            _ => gamepad ? 40 : 20,
-        };
+        keycap.Classes.Add("hud-operation-keycap");
+        keycap.MinWidth = 26;
+        keycap.Height = OperationKeycapHeight;
+        ((TextBlock)keycap.Child!).FontSize = KeycapFontSize;
         keycap.Classes.Set("hud-combo-keycap", action.Type == "comboSkill");
         keycap.Classes.Set("hud-switch-keycap", action.Type == "switch");
         return keycap;
     }
 
-    private Border? CreateSpecialActionTag(HudAction action)
-    {
-        var (name, style) = action.Type switch
-        {
-            "dive" => ("下落", "hud-dive-keycap"),
-            "finisher" => ("处决", "hud-finisher-keycap"),
-            _ => (null, null),
-        };
-        if (name is null || style is null)
-            return null;
-
-        var label = preferences.LabelIndex == 2 ? action.ActionLabel ?? action.Name : name;
-        var tag = CreateCueBadge(label);
-        tag.MinWidth = 28;
-        tag.Classes.Add(style);
-        return tag;
-    }
-
     private static Border CreateCueBadge(string label) =>
         new() { Classes = { "hud-keycap" }, Child = new TextBlock { Text = label } };
 
-    private void UpdateCueView(CueView view, PositionedCue cue, bool isFocused, long now)
+    private void UpdateCueView(CueView view, PositionedCue cue, bool isFocused, long now, double scale)
     {
+        var scaleChanged = view.Scale.ScaleX != scale;
+        if (scaleChanged)
+            view.Scale.ScaleX = view.Scale.ScaleY = scale;
+        if (view.Keycap is { } keycap)
+        {
+            if (scaleChanged)
+                ((TextBlock)keycap.Child!).FontSize = Math.Max(KeycapFontSize, MinScaledKeycapFontSize / scale);
+            keycap.Classes.Set("hud-keycap-ready", isFocused);
+        }
+
+        if (view.AdditionalCount != cue.AdditionalCount)
+        {
+            view.AdditionalCount = cue.AdditionalCount;
+            view.CountBadge.IsVisible = cue.AdditionalCount > 0;
+            ((TextBlock)view.CountBadge.Child!).Text = cue.AdditionalCount > 0 ? $"+{cue.AdditionalCount}" : "";
+        }
+
         var id = cue.Action.Id;
         var confirmed = player?.IsConfirmed(id) == true;
         var flashed = confirmationTimes.TryGetValue(id, out var confirmedAt) &&
@@ -192,27 +214,6 @@ public sealed partial class HudWindow
         view.Marker.Classes.Set("hud-emphasis", flashed || isFocused);
         if (view.ActionLabel is { } label)
             label.Foreground = confirmed ? confirmedCueBrush : isFocused ? activeCueBrush : cueTextBrush;
-    }
-
-    private Control? CreateCueEffects(HudAction action)
-    {
-        if (!preferences.ShowStatusEffects || action.StatusEffects is not { Count: > 0 } effects)
-            return null;
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
-        var descriptions = new List<string>();
-        foreach (var effect in effects.Take(4))
-        {
-            descriptions.Add(effect.From is { Length: > 0 } source ? $"{source} → {effect.Result}" : effect.Result);
-            if (effect.FromIcon is { } fromPath && GetIcon(fromPath) is { } fromImage)
-                row.Children.Add(new Image { Width = 10, Height = 10, Source = fromImage });
-            if (effect.Icon is { } path && GetIcon(path) is { } image)
-                row.Children.Add(new Image { Width = 12, Height = 12, Source = image });
-            else
-                row.Children.Add(new TextBlock { Text = effect.Result, FontSize = 8, MaxWidth = 44 });
-        }
-        ToolTip.SetTip(row, string.Join("  ·  ", descriptions));
-        return row;
     }
 
     private void BuildResourceViews()

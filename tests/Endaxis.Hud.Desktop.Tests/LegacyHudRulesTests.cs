@@ -31,7 +31,7 @@ public sealed class LegacyHudRulesTests
             new HudAction($"cue:{i}", "a", "battleSkill", "战技", 1000, 1000)).ToArray();
         var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 700);
         Assert.Equal(actions.Length, frame.NextGroupCount);
-        Assert.Equal(4, frame.Cues.Count);
+        Assert.Equal(actions.Length - 1, Assert.Single(frame.Cues).AdditionalCount);
     }
 
     [Fact]
@@ -50,6 +50,16 @@ public sealed class LegacyHudRulesTests
         input.Set(LegacyKey.Skill4, false, 900);
         Assert.Equal(2, events.Count);
         Assert.Equal(new LegacyHudInput(new(HudInputKind.Ultimate, 4), 700), events[1]);
+    }
+
+    [Fact]
+    public void AutomaticCueHeightAdaptsToScreenAndRowCount()
+    {
+        Assert.Equal(1, HudWindow.GetCueScale(HudCueHeight.Auto, 720, 94, 1));
+        Assert.Equal(0.75, HudWindow.GetCueScale(HudCueHeight.Auto, 720, 94, 4));
+        var scale = HudWindow.GetCueScale(HudCueHeight.Auto, 1080, 94, 4);
+        Assert.InRange(scale, 0.91, 0.93);
+        Assert.Equal(1, HudWindow.GetCueScale(HudCueHeight.Auto, 1440, 94, 4));
     }
 
     [Fact]
@@ -77,6 +87,21 @@ public sealed class LegacyHudRulesTests
     }
 
     [Fact]
+    public void ControllerHoldKeycapsAreIncludedInSingleRowSpacing()
+    {
+        HudAction[] actions =
+        [
+            new("one", "a", "ultimate", "First", 1000, 1000),
+            new("two", "b", "ultimate", "Second", 1400, 1400),
+        ];
+        var timeline = new LegacyCueTimeline(actions, []);
+        var keyboard = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920);
+        Assert.Equal(2, keyboard.Cues.Count);
+        var gamepad = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920, gamepadKeycaps: true);
+        Assert.Equal(1, Assert.Single(gamepad.Cues).AdditionalCount);
+    }
+
+    [Fact]
     public void TimedCuesPassThroughTheGateWhilePracticeCuesAreEvenlySpaced()
     {
         var plan = new HudPlan("test", 0, 5000, [new("a", 1, "A")],
@@ -89,12 +114,16 @@ public sealed class LegacyHudRulesTests
         var timeline = new LegacyCueTimeline(plan.Actions, plan.Actions);
         var before = timeline.Project(HudPlaybackMode.Timed, 800, 0, 700);
         var now = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 700);
-        Assert.Equal(now.GateX, now.Cues.Single(cue => cue.Action.Id == "one").CenterX);
-        Assert.Equal(now.GateX, now.Cues.Single(cue => cue.Action.Id == "same").CenterX);
+        var next = now.Cues.Single(cue => cue.Action.Id == "one");
+        Assert.Equal(now.GateX, next.CenterX);
+        Assert.Equal(2, next.AdditionalCount);
+        Assert.DoesNotContain(now.Cues, cue => cue.Action.Id is "same" or "adjacent");
         Assert.True(before.Cues.Single(cue => cue.Action.Id == "one").CenterX > now.GateX);
+        Assert.All(now.Cues.Zip(now.Cues.Skip(1)), pair => Assert.True(pair.Second.CenterX - pair.First.CenterX >= 68));
         Assert.Equal(["one", "same"], now.NextGroup.Select(cast => cast.Id));
         var adjacent = timeline.Project(HudPlaybackMode.Timed, 1033, 0, 700);
         Assert.Equal("adjacent", Assert.Single(adjacent.NextGroup).Id);
+        Assert.Equal(adjacent.GateX, adjacent.Cues.Single(cue => cue.Action.Id == "adjacent").CenterX);
 
         var practice = timeline.Project(HudPlaybackMode.Practice, 4000, 1, 700);
         Assert.Equal(practice.GateX, practice.Cues.Single(cue => cue.Action.Id == "same").CenterX);

@@ -12,6 +12,10 @@ public sealed partial class HudWindow
     private readonly DispatcherTimer placementTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly HudDesktopPreferencesStore? settingsStore;
     private HudDesktopPreferences preferences = new();
+    private double playbackWorkAreaHeight = double.PositiveInfinity;
+
+    private double UnscaledCueRowHeight => CueRowHeight
+        + (preferences.LabelIndex == 2 ? 0 : OperationKeycapHeight - 14);
 
     private void InitializeSettings()
     {
@@ -22,29 +26,38 @@ public sealed partial class HudWindow
         OpacityInput.Value = (decimal)preferences.HudOpacity;
         BasicInput.IsChecked = preferences.ShowBasic;
         HeavyInput.IsChecked = preferences.ShowHeavy;
-        StatusInput.IsChecked = preferences.ShowStatusEffects;
         CompactInput.IsChecked = preferences.CompactMode;
         CueLayout.SelectedIndex = preferences.LayoutIndex;
         CueLabels.SelectedIndex = preferences.LabelIndex;
+        CueHeightSetting.SelectedIndex = (int)preferences.CueHeight;
 
         foreach (var field in new[] { AheadInput, DelayInput, ToleranceInput, OpacityInput })
             field.ValueChanged += (_, _) => UpdateSettings();
-        foreach (var check in new[] { BasicInput, HeavyInput, StatusInput, CompactInput })
+        foreach (var check in new[] { BasicInput, HeavyInput, CompactInput })
             check.IsCheckedChanged += (_, _) => UpdateSettings();
         CueLabels.SelectionChanged += (_, _) => UpdateSettings();
         CueLayout.SelectionChanged += (_, _) => UpdateSettings();
+        CueHeightSetting.SelectionChanged += (_, _) => UpdateSettings();
         SettingsButton.Click += (_, _) => ToggleSettingsPanel();
         placementTimer.Tick += (_, _) =>
         {
             placementTimer.Stop();
-            if (IsVisible)
-                FitPlaybackToScreen();
+            if (IsVisible && FitPlaybackToScreen())
+                RenderPlayback();
         };
         PositionChanged += (_, _) => SchedulePlaybackPlacement();
         SizeChanged += (_, _) => SchedulePlaybackPlacement();
         ScalingChanged += (_, _) => SchedulePlaybackPlacement();
         ApplyPresentationSettings();
     }
+
+    internal static double GetCueScale(HudCueHeight height, double workAreaHeight, double rowHeight, int rows) =>
+        height switch
+        {
+            HudCueHeight.Compact => 0.75,
+            HudCueHeight.Standard => 1,
+            _ => Math.Clamp(workAreaHeight * 0.32 / (rowHeight * rows), 0.75, 1),
+        };
 
     private HudPlaybackOptions PlaybackOptions() => new(
         StartDelayMs: (int)Math.Round(preferences.StartDelaySeconds * 1000),
@@ -66,10 +79,10 @@ public sealed partial class HudWindow
             HudOpacity = (double)(OpacityInput.Value ?? (decimal)previous.HudOpacity),
             ShowBasic = BasicInput.IsChecked == true,
             ShowHeavy = HeavyInput.IsChecked == true,
-            ShowStatusEffects = StatusInput.IsChecked == true,
             CompactMode = CompactInput.IsChecked == true,
             LayoutIndex = Math.Max(0, CueLayout.SelectedIndex),
             LabelIndex = Math.Max(0, CueLabels.SelectedIndex),
+            CueHeight = (HudCueHeight)CueHeightSetting.SelectedIndex,
         }).Normalize();
         if (preferences == previous)
             return;
@@ -79,9 +92,7 @@ public sealed partial class HudWindow
             if (previous.ShowBasic != preferences.ShowBasic || previous.ShowHeavy != preferences.ShowHeavy)
                 RefreshCueTimeline();
         }
-        if (previous.ShowStatusEffects != preferences.ShowStatusEffects ||
-            previous.CompactMode != preferences.CompactMode ||
-            previous.LabelIndex != preferences.LabelIndex)
+        if (previous.LabelIndex != preferences.LabelIndex)
             ClearCueViews();
         ApplyPresentationSettings();
         settingsStore?.Save(preferences);
@@ -144,17 +155,20 @@ public sealed partial class HudWindow
         ApplyPresentationSettings();
     }
 
-    private void FitPlaybackToScreen(PixelPoint? saved = null)
+    private bool FitPlaybackToScreen(PixelPoint? saved = null)
     {
         if (!CueStrip.IsVisible)
-            return;
+            return false;
 
         var screen = (saved is { } point ? Screens.ScreenFromPoint(point) : Screens.ScreenFromWindow(this))
             ?? Screens.Primary;
         if (screen is null)
-            return;
+            return false;
 
         var workArea = screen.WorkingArea;
+        var workAreaHeight = workArea.Height / screen.Scaling;
+        var heightChanged = playbackWorkAreaHeight != workAreaHeight;
+        playbackWorkAreaHeight = workAreaHeight;
         var height = PixelSize.FromSize(ClientSize, screen.Scaling).Height;
         var top = Math.Clamp(saved?.Y ?? Position.Y, workArea.Y, Math.Max(workArea.Y, workArea.Bottom - height));
         var position = new PixelPoint(screen.Bounds.X, top);
@@ -167,6 +181,7 @@ public sealed partial class HudWindow
             MinWidth = width;
         if (Width != width)
             Width = width;
+        return heightChanged;
     }
 
     private void SchedulePlaybackPlacement()
