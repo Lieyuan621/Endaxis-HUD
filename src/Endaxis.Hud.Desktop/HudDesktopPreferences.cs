@@ -4,8 +4,6 @@ using Endaxis.Hud.Core;
 
 namespace Endaxis.Hud.Desktop;
 
-internal enum HudCueHeight { Auto, Compact, Standard }
-
 internal sealed record HudDesktopPreferences(
     double SecondsAhead = 3,
     double StartDelaySeconds = 2,
@@ -18,25 +16,43 @@ internal sealed record HudDesktopPreferences(
     int LayoutIndex = 0,
     int LabelIndex = 0,
     [property: JsonPropertyName("windowBounds")] HudWindowPosition? WindowPosition = null,
-    HudCueHeight CueHeight = HudCueHeight.Auto)
+    int? CueRowHeight = null)
 {
     internal const double DefaultHudOpacity = 0.5;
     private const int CurrentAppearanceVersion = 1;
 
     public int AppearanceVersion { get; init; }
 
-    public HudDesktopPreferences Normalize() => this with
+    [JsonPropertyName("cueHeight")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LegacyCueHeight { get; init; }
+
+    public HudDesktopPreferences Normalize()
     {
-        SecondsAhead = Limit(SecondsAhead, 1, 10, 3),
-        StartDelaySeconds = Limit(StartDelaySeconds, 0, 10, 2),
-        InputTolerance = Limit(InputTolerance, 0.05, 1, 0.25),
-        HudOpacity = Limit(HudOpacity, 0, 1, DefaultHudOpacity),
-        AppearanceVersion = Math.Max(AppearanceVersion, CurrentAppearanceVersion),
-        Mode = Mode == HudPlaybackMode.Practice ? Mode : HudPlaybackMode.Timed,
-        LayoutIndex = LayoutIndex is 0 or 1 ? LayoutIndex : 0,
-        LabelIndex = LabelIndex is >= 0 and <= 2 ? LabelIndex : 0,
-        CueHeight = CueHeight is HudCueHeight.Compact or HudCueHeight.Standard ? CueHeight : HudCueHeight.Auto,
-    };
+        var labels = LabelIndex is >= 0 and <= 2 ? LabelIndex : 0;
+        var standard = HudCueSizing.StandardRowHeight(labels);
+        var height = CueRowHeight ?? (LegacyCueHeight switch
+        {
+            1 => HudCueSizing.MinimumRowHeight(standard),
+            2 => standard,
+            _ => (int?)null,
+        });
+        return this with
+        {
+            SecondsAhead = Limit(SecondsAhead, 1, 10, 3),
+            StartDelaySeconds = Limit(StartDelaySeconds, 0, 10, 2),
+            InputTolerance = Limit(InputTolerance, 0.05, 1, 0.25),
+            HudOpacity = Limit(HudOpacity, 0, 1, DefaultHudOpacity),
+            AppearanceVersion = Math.Max(AppearanceVersion, CurrentAppearanceVersion),
+            Mode = Mode == HudPlaybackMode.Practice ? Mode : HudPlaybackMode.Timed,
+            LayoutIndex = LayoutIndex is 0 or 1 ? LayoutIndex : 0,
+            LabelIndex = labels,
+            CueRowHeight = height is { } manual
+                ? Math.Clamp(manual, HudCueSizing.MinimumRowHeight(standard), HudCueSizing.MaximumRowHeight)
+                : null,
+            LegacyCueHeight = null,
+        };
+    }
 
     internal HudDesktopPreferences RestoreAppearance() =>
         // Unversioned settings stored 1 even when the user never touched the opacity setting.

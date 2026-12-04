@@ -21,7 +21,7 @@
         </MultiBinding>
       </Border.IsVisible>
       <StackPanel>
-        <Grid x:Name="DragHandle" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto"
+        <Grid x:Name="DragHandle" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto"
               Background="Transparent" SizeChanged="OnToolbarSizeChanged">
           <Grid x:Name="HeaderControls" ColumnDefinitions="Auto,*">
             <TextBlock x:Name="PlanName" Classes="hud-heading" MaxWidth="160" Margin="10,4,12,4" VerticalAlignment="Center"
@@ -29,13 +29,6 @@
                        AutomationProperties.AutomationId="HudPlanName" />
             <Border Grid.Column="1" x:Name="ControlsPanel" Padding="0,4,4,4">
               <WrapPanel Classes="hud-controls">
-                <Button x:Name="OpenButton" Classes="hud-primary" AutomationProperties.AutomationId="HudOpen"
-                        AutomationProperties.Name="打开提示包">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Path Classes="hud-icon" Data="{DynamicResource HudImportIcon}" />
-                    <TextBlock Text="打开提示包" />
-                  </StackPanel>
-                </Button>
                 <StackPanel x:Name="PlaybackControls" IsVisible="False" Orientation="Horizontal" Spacing="4">
                   <Button x:Name="PlayButton" Classes="hud-primary" Content="播放" AutomationProperties.AutomationId="HudPlay" />
                   <Button x:Name="BackButton" Classes="hud-icon-button" AutomationProperties.Name="后退" ToolTip.Tip="后退">
@@ -47,18 +40,32 @@
                   <Button x:Name="ResetButton" Content="重置" AutomationProperties.AutomationId="HudReset"
                           ToolTip.Tip="回到开头" />
                 </StackPanel>
-                <Button x:Name="ModeButton" Content="定时" IsVisible="False" AutomationProperties.AutomationId="HudMode"
+                <Button x:Name="ModeButton" Content="定时播放" IsVisible="False" Margin="6,0,0,0"
+                        AutomationProperties.AutomationId="HudMode"
                         ToolTip.Tip="切换定时播放与按键练习" />
-                <StackPanel x:Name="WindowControls" IsVisible="False" Orientation="Horizontal" Spacing="4">
-                  <Button x:Name="LockButton" Content="穿透" IsVisible="False"
-                          AutomationProperties.AutomationId="HudLock" ToolTip.Tip="Ctrl+Alt+O 恢复操作" />
-                  <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="提示设置"
-                          Classes.hud-selected="{Binding #SettingsPanel.IsVisible}" />
-                </StackPanel>
               </WrapPanel>
             </Border>
           </Grid>
-          <StackPanel x:Name="HeaderNotices" Grid.Row="1" Grid.ColumnSpan="3" MaxWidth="360"
+          <StackPanel x:Name="HeaderCommands" Grid.Column="2" Orientation="Horizontal" Spacing="4"
+                      Margin="8,4,4,4" HorizontalAlignment="Right" VerticalAlignment="Center"
+                      IsVisible="{Binding #HeaderControls.IsVisible}">
+            <Button x:Name="OpenButton" Classes="hud-primary" AutomationProperties.AutomationId="HudOpen"
+                    AutomationProperties.Name="打开提示包">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="hud-icon" Data="{DynamicResource HudImportIcon}" />
+                <TextBlock Text="打开提示包" />
+              </StackPanel>
+            </Button>
+            <StackPanel x:Name="WindowControls" IsVisible="False" Orientation="Horizontal" Spacing="4">
+              <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="提示设置" />
+              <Border Classes="hud-window-actions" IsVisible="{Binding #LockButton.IsVisible}">
+                <Button x:Name="LockButton" Content="鼠标穿透" IsVisible="False"
+                        AutomationProperties.AutomationId="HudLock"
+                        ToolTip.Tip="让鼠标操作穿过 HUD · Ctrl+Alt+O 恢复操作" />
+              </Border>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="HeaderNotices" Grid.Row="2" Grid.ColumnSpan="4" MaxWidth="360"
                       Margin="10,3,8,3" Spacing="2" HorizontalAlignment="Left" VerticalAlignment="Center">
             <StackPanel.IsVisible>
               <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
@@ -67,11 +74,12 @@
               </MultiBinding>
             </StackPanel.IsVisible>
             <TextBlock x:Name="Feedback" Classes="hud-muted hud-caption" IsVisible="False"
-                       TextWrapping="Wrap" AutomationProperties.AutomationId="HudFeedback" />
+                       TextWrapping="Wrap" ToolTip.Tip="{Binding #Feedback.Text}"
+                       AutomationProperties.AutomationId="HudFeedback" />
             <TextBlock x:Name="CountdownIndicator" Classes="hud-caption hud-status" IsVisible="False"
-                       TextWrapping="Wrap" />
+                       TextWrapping="Wrap" ToolTip.Tip="{Binding #CountdownIndicator.Text}" />
           </StackPanel>
-          <Button Grid.Column="2" x:Name="CloseButton" Classes="hud-icon-button hud-ghost"
+          <Button Grid.Column="3" x:Name="CloseButton" Classes="hud-icon-button hud-ghost"
                   IsVisible="{Binding #HeaderControls.IsVisible}"
                   Margin="0,3,4,3" VerticalAlignment="Center" AutomationProperties.Name="关闭"
                   ToolTip.Tip="关闭" AutomationProperties.AutomationId="HudClose">
@@ -79,128 +87,139 @@
           </Button>
         </Grid>
         <TextBlock x:Name="LauncherPrompt" Margin="10,4,10,10" TextWrapping="Wrap"
-                   Classes="hud-muted" Text="打开从 Endaxis 导出的 .endaxis-hud 文件，开始播放或练习。" />
-        <Border Classes="hud-section" Padding="8" IsVisible="{Binding #SettingsPanel.IsVisible}">
-          <StackPanel x:Name="SettingsPanel" Spacing="8" IsVisible="False">
-            <WrapPanel Classes="hud-controls" ItemSpacing="16">
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="提示标签" />
-                <ListBox x:Name="CueLabels" Classes="hud-choices" AutomationProperties.Name="提示标签"
-                         SelectedIndex="0" SelectionMode="AlwaysSelected">
-                  <ListBoxItem>键盘键位</ListBoxItem>
-                  <ListBoxItem>手柄键位</ListBoxItem>
-                  <ListBoxItem>动作名称</ListBoxItem>
-                </ListBox>
-              </StackPanel>
-              <StackPanel Classes="hud-field" ToolTip.Tip="练习模式固定使用单行">
-                <TextBlock Text="提示布局" />
-                <ListBox x:Name="CueLayout" Classes="hud-choices" AutomationProperties.Name="提示布局"
-                         SelectedIndex="0" SelectionMode="AlwaysSelected">
-                  <ListBoxItem>单行</ListBoxItem>
-                  <ListBoxItem>按干员分行</ListBoxItem>
-                </ListBox>
-              </StackPanel>
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="轨道高度" />
-                <ListBox x:Name="CueHeightSetting" Classes="hud-choices" AutomationProperties.Name="轨道高度"
-                         SelectedIndex="0" SelectionMode="AlwaysSelected"
-                         ToolTip.Tip="自动根据显示器可用高度与轨道数量调整">
-                  <ListBoxItem>自动</ListBoxItem>
-                  <ListBoxItem>紧凑</ListBoxItem>
-                  <ListBoxItem>标准</ListBoxItem>
-                </ListBox>
-              </StackPanel>
-            </WrapPanel>
-            <WrapPanel ItemSpacing="12" LineSpacing="8">
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="最短预看（秒）" />
-                <NumericUpDown x:Name="AheadInput" Minimum="1" Maximum="10" Value="3" Increment="1"
-                               ToolTip.Tip="轨道越宽，预看范围可自动延长，图标滚动速度有上限。"
-                               AutomationProperties.Name="最短预看（秒）" />
-              </StackPanel>
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="开播等待（秒）" />
-                <NumericUpDown x:Name="DelayInput" Minimum="0" Maximum="10" Value="2" Increment="0.5"
-                               AutomationProperties.Name="开播等待（秒）" />
-              </StackPanel>
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="匹配容差（秒）" />
-                <NumericUpDown x:Name="ToleranceInput" Minimum="0.05" Maximum="1" Value="0.25" Increment="0.05"
-                               AutomationProperties.Name="匹配容差（秒）" />
-              </StackPanel>
-              <StackPanel Classes="hud-field">
-                <TextBlock Text="轨道背景不透明度" />
-                <NumericUpDown x:Name="OpacityInput" Minimum="0" Maximum="1" Increment="0.05"
-                               ToolTip.Tip="0 为透明，1 为不透明"
-                               AutomationProperties.Name="轨道背景不透明度" />
-              </StackPanel>
-            </WrapPanel>
-            <WrapPanel ItemSpacing="14" LineSpacing="4">
-              <CheckBox x:Name="BasicInput" IsChecked="True" Content="普通攻击类" />
-              <CheckBox x:Name="HeavyInput" IsChecked="True" Content="重击" />
-              <CheckBox x:Name="CompactInput" Content="精简模式" />
-            </WrapPanel>
-            <TextBlock x:Name="ShortcutStatus" Classes="hud-caption hud-status" TextWrapping="Wrap" />
-            <Border x:Name="CountdownSettings" Classes="hud-section" IsVisible="False" Padding="0,8,0,0">
-              <StackPanel Spacing="8">
-                <TextBlock Text="屏幕倒计时自动开播" Classes="hud-heading" />
-                <Grid ColumnDefinitions="Auto,*">
-                  <Border x:Name="CountdownPreviewBorder" Classes="hud-frame" IsVisible="False" Margin="0,0,10,0"
-                          Width="66" Height="34">
-                    <Image x:Name="CountdownPreview" Stretch="Uniform" />
-                  </Border>
-                  <TextBlock x:Name="CountdownStatus" Grid.Column="1" Classes="hud-muted"
-                             VerticalAlignment="Center" TextWrapping="Wrap" />
-                </Grid>
-                <TextBlock Text="实时识别时请让选区保持可见，避开 HUD 和其他窗口。" TextWrapping="Wrap"
-                           Classes="hud-muted hud-caption" />
-                <WrapPanel Classes="hud-controls">
-                  <Button x:Name="CountdownSelectButton" Content="框选图样" />
-                  <Button x:Name="CountdownArmButton" Classes="hud-primary" Content="开始识别" />
-                  <Button x:Name="CountdownClearButton" Classes="hud-danger" Content="清除图样" />
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Border>
-        <Border x:Name="PlaybackSummary" IsVisible="False" Padding="10,5"
-                RenderOptions.BitmapInterpolationMode="MediumQuality">
-          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
-                SizeChanged="OnReadoutSizeChanged">
-            <Grid Width="268" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto">
-              <Image x:Name="OperatorAvatar" Width="34" Height="34" Stretch="Uniform"
-                     Margin="0,0,5,0" IsVisible="False" />
-              <Image Grid.Column="1" x:Name="ActionIcon" Width="28" Height="28" Stretch="Uniform"
-                     Margin="0,0,7,0" IsVisible="False" />
-              <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                <TextBlock x:Name="OperatorName" Classes="hud-muted hud-caption" />
-                <TextBlock x:Name="ActionName" FontSize="18" FontWeight="SemiBold"
-                           AutomationProperties.AutomationId="HudActionName" />
-              </StackPanel>
-              <Border Grid.Column="3" BorderBrush="{DynamicResource HudDividerBrush}" BorderThickness="1,0,0,0"
-                      Margin="8,0,0,0" Padding="8,0,0,0">
-                <StackPanel VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                    <TextBlock x:Name="ClockValue" Classes="hud-status" FontWeight="Bold" FontSize="20"
-                               AutomationProperties.AutomationId="HudClock" />
-                    <TextBlock x:Name="ClockLabel" Classes="hud-muted hud-caption" VerticalAlignment="Center" />
+                   Classes="hud-muted" Text="选择 Endaxis 导出的提示包，即可播放或练习。" />
+        <LayoutTransformControl x:Name="SettingsMotionHost" IsVisible="False" IsHitTestVisible="False">
+          <Border Classes="hud-section" Padding="8">
+            <StackPanel x:Name="SettingsPanel" Spacing="8">
+              <WrapPanel Classes="hud-controls" ItemSpacing="16">
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="提示标签" />
+                  <ListBox x:Name="CueLabels" Classes="hud-choices" AutomationProperties.Name="提示标签"
+                           SelectedIndex="0" SelectionMode="AlwaysSelected">
+                    <ListBoxItem>键盘键位</ListBoxItem>
+                    <ListBoxItem>手柄键位</ListBoxItem>
+                    <ListBoxItem>动作名称</ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Classes="hud-field" ToolTip.Tip="练习模式固定使用单行">
+                  <TextBlock Text="提示布局" />
+                  <ListBox x:Name="CueLayout" Classes="hud-choices" AutomationProperties.Name="提示布局"
+                           SelectedIndex="0" SelectionMode="AlwaysSelected">
+                    <ListBoxItem>单行</ListBoxItem>
+                    <ListBoxItem>按干员分行</ListBoxItem>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="每行高度（像素）" />
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <NumericUpDown x:Name="CueHeightInput" Width="72" Minimum="65" Maximum="160" Increment="1"
+                                   FormatString="0" AutomationProperties.Name="每行高度（像素）" />
+                    <Button x:Name="CueHeightAutoButton" Content="自动" Classes="hud-selected"
+                            ToolTip.Tip="根据屏幕可用高度和轨道数量自动调整" />
                   </StackPanel>
-                  <TextBlock x:Name="TimelineStatus" Classes="hud-muted hud-caption" HorizontalAlignment="Right" />
+                </StackPanel>
+              </WrapPanel>
+              <WrapPanel ItemSpacing="12" LineSpacing="8">
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="最短预看（秒）" />
+                  <NumericUpDown x:Name="AheadInput" Minimum="1" Maximum="10" Value="3" Increment="1"
+                                 ToolTip.Tip="轨道越宽，预看范围可自动延长，图标滚动速度有上限。"
+                                 AutomationProperties.Name="最短预看（秒）" />
+                </StackPanel>
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="开播等待（秒）" />
+                  <NumericUpDown x:Name="DelayInput" Minimum="0" Maximum="10" Value="2" Increment="0.5"
+                                 AutomationProperties.Name="开播等待（秒）" />
+                </StackPanel>
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="匹配容差（秒）" />
+                  <NumericUpDown x:Name="ToleranceInput" Minimum="0.05" Maximum="1" Value="0.25" Increment="0.05"
+                                 AutomationProperties.Name="匹配容差（秒）" />
+                </StackPanel>
+                <StackPanel Classes="hud-field">
+                  <TextBlock Text="轨道背景不透明度" />
+                  <NumericUpDown x:Name="OpacityInput" Minimum="0" Maximum="1" Increment="0.05"
+                                 ToolTip.Tip="0 为透明，1 为不透明"
+                                 AutomationProperties.Name="轨道背景不透明度" />
+                </StackPanel>
+              </WrapPanel>
+              <WrapPanel ItemSpacing="14" LineSpacing="4">
+                <CheckBox x:Name="BasicInput" IsChecked="True" Content="普通攻击类" />
+                <CheckBox x:Name="HeavyInput" IsChecked="True" Content="重击" />
+                <CheckBox x:Name="CompactInput" Content="精简模式" />
+              </WrapPanel>
+              <TextBlock x:Name="ShortcutStatus" Classes="hud-caption hud-status" TextWrapping="Wrap" />
+              <Border x:Name="CountdownSettings" Classes="hud-section" IsVisible="False" Padding="0,8,0,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="屏幕倒计时自动开播" Classes="hud-heading" />
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Border x:Name="CountdownPreviewBorder" Classes="hud-frame" IsVisible="False" Margin="0,0,10,0"
+                            Width="66" Height="34">
+                      <Image x:Name="CountdownPreview" Stretch="Uniform" />
+                    </Border>
+                    <TextBlock x:Name="CountdownStatus" Grid.Column="1" Classes="hud-muted"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                  </Grid>
+                  <TextBlock Text="实时识别时请让选区保持可见，避开 HUD 和其他窗口。" TextWrapping="Wrap"
+                             Classes="hud-muted hud-caption" />
+                  <WrapPanel Classes="hud-controls">
+                    <Button x:Name="CountdownSelectButton" Content="框选图样" />
+                    <Button x:Name="CountdownArmButton" Classes="hud-primary" Content="开始识别" />
+                    <Button x:Name="CountdownClearButton" Classes="hud-danger" Content="清除图样" />
+                  </WrapPanel>
                 </StackPanel>
               </Border>
-              <TextBlock Grid.Row="1" Grid.ColumnSpan="4" x:Name="RelatedActions" Margin="0,3,0,0"
-                         Classes="hud-muted hud-caption"
-                         AutomationProperties.AutomationId="HudRelatedActions" IsVisible="False" />
+            </StackPanel>
+          </Border>
+        </LayoutTransformControl>
+        <Border x:Name="PlaybackSummary" IsVisible="False" Padding="10,5"
+                RenderOptions.BitmapInterpolationMode="MediumQuality">
+          <Grid x:Name="PlaybackReadoutGrid" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                SizeChanged="OnReadoutSizeChanged">
+            <Grid ColumnDefinitions="Auto,Auto,*">
+              <StackPanel x:Name="ClockReadout" Width="92" Margin="0,0,10,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ClockValue" Classes="hud-status hud-number" FontWeight="Bold" FontSize="22"
+                           AutomationProperties.AutomationId="HudClock" />
+                <TextBlock x:Name="ClockLabel" Classes="hud-muted hud-caption" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Image x:Name="OperatorAvatar" Width="34" Height="34" Stretch="Uniform" IsVisible="False" />
+                <Image x:Name="ActionIcon" Width="24" Height="24" Stretch="Uniform" IsVisible="False" />
+                <StackPanel x:Name="ActionReadout" MaxWidth="126" VerticalAlignment="Center">
+                  <TextBlock x:Name="ActionName" FontSize="18" FontWeight="SemiBold"
+                             AutomationProperties.AutomationId="HudActionName" />
+                  <TextBlock x:Name="OperatorName" Classes="hud-muted hud-caption" />
+                </StackPanel>
+              </StackPanel>
+              <Grid Grid.Column="2" ColumnDefinitions="Auto,*" Margin="16,0,10,0" VerticalAlignment="Center">
+                <StackPanel>
+                  <TextBlock x:Name="PlaybackPhase" Classes="hud-muted hud-caption" />
+                  <TextBlock x:Name="TimelineStatus" Classes="hud-muted hud-caption hud-number" />
+                </StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="16,16" Margin="16,0,0,0">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <TextBlock x:Name="ComboAvailability" Classes="hud-caption"
+                               MaxWidth="224" VerticalAlignment="Center" IsVisible="False"
+                               ToolTip.Tip="{Binding #ComboAvailability.Text}" />
+                    <TextBlock Grid.Column="1" x:Name="SkillPointStatus" Classes="hud-caption hud-muted"
+                               HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="False"
+                               ToolTip.Tip="{Binding #SkillPointStatus.Text}" />
+                  </Grid>
+                  <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <TextBlock x:Name="RelatedActions" MaxWidth="196"
+                               Classes="hud-muted hud-caption" VerticalAlignment="Center" IsVisible="False"
+                               AutomationProperties.AutomationId="HudRelatedActions"
+                               ToolTip.Tip="{Binding #RelatedActions.Text}" />
+                    <StackPanel Grid.Column="1" x:Name="EnemyBuffs" IsVisible="False"
+                                ClipToBounds="True" Orientation="Horizontal" Spacing="8"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" />
+                  </Grid>
+                </Grid>
+              </Grid>
             </Grid>
             <Border x:Name="ResourcesPanel" Grid.Row="1" Grid.ColumnSpan="2" IsVisible="False"
                     Classes="hud-resources hud-stacked">
-              <StackPanel Spacing="4" VerticalAlignment="Center">
-                <WrapPanel x:Name="ResourceMeters" ItemSpacing="6" LineSpacing="4" />
-                <TextBlock x:Name="SkillPointStatus" Classes="hud-muted hud-caption" TextWrapping="Wrap"
-                           IsVisible="False" />
-                <TextBlock x:Name="ResourceState" Classes="hud-muted hud-caption" />
-                <WrapPanel x:Name="EnemyBuffs" Classes="hud-controls" />
-              </StackPanel>
+              <WrapPanel x:Name="ResourceMeters" ItemSpacing="12" LineSpacing="6" VerticalAlignment="Center" />
             </Border>
           </Grid>
         </Border>
@@ -210,6 +229,14 @@
             Background="Transparent" IsVisible="False" RenderOptions.BitmapInterpolationMode="MediumQuality">
       <Border x:Name="CueGate" Width="1" Height="60" Background="{DynamicResource HudAccentBrush}"
               IsHitTestVisible="False" />
+      <Border x:Name="HitGlow" Width="52" Opacity="0" IsHitTestVisible="False"
+              Background="{DynamicResource HudHitGlowBrush}" />
+      <Border x:Name="CueResizeHandle" Classes="hud-resize-handle" Width="84" Height="12"
+              Background="Transparent" Cursor="SizeNorthSouth" ZIndex="1024" IsVisible="False"
+              ToolTip.Tip="上下拖动可调整每行高度" AutomationProperties.Name="调整轨道行高">
+        <Border Width="28" Height="2" CornerRadius="1" HorizontalAlignment="Center"
+                VerticalAlignment="Center" IsHitTestVisible="False" />
+      </Border>
     </Canvas>
   </StackPanel>
 </Window>

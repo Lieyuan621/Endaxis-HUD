@@ -14,8 +14,7 @@ public sealed partial class HudWindow
     private HudDesktopPreferences preferences = new();
     private double playbackWorkAreaHeight = double.PositiveInfinity;
 
-    private double UnscaledCueRowHeight => CueRowHeight
-        + (preferences.LabelIndex == 2 ? 0 : OperationKeycapHeight - 14);
+    private int UnscaledCueRowHeight => HudCueSizing.StandardRowHeight(preferences.LabelIndex);
 
     private void InitializeSettings()
     {
@@ -29,7 +28,6 @@ public sealed partial class HudWindow
         CompactInput.IsChecked = preferences.CompactMode;
         CueLayout.SelectedIndex = preferences.LayoutIndex;
         CueLabels.SelectedIndex = preferences.LabelIndex;
-        CueHeightSetting.SelectedIndex = (int)preferences.CueHeight;
 
         foreach (var field in new[] { AheadInput, DelayInput, ToleranceInput, OpacityInput })
             field.ValueChanged += (_, _) => UpdateSettings();
@@ -37,7 +35,7 @@ public sealed partial class HudWindow
             check.IsCheckedChanged += (_, _) => UpdateSettings();
         CueLabels.SelectionChanged += (_, _) => UpdateSettings();
         CueLayout.SelectionChanged += (_, _) => UpdateSettings();
-        CueHeightSetting.SelectionChanged += (_, _) => UpdateSettings();
+        InitializeCueHeight();
         SettingsButton.Click += (_, _) => ToggleSettingsPanel();
         placementTimer.Tick += (_, _) =>
         {
@@ -50,14 +48,6 @@ public sealed partial class HudWindow
         ScalingChanged += (_, _) => SchedulePlaybackPlacement();
         ApplyPresentationSettings();
     }
-
-    internal static double GetCueScale(HudCueHeight height, double workAreaHeight, double rowHeight, int rows) =>
-        height switch
-        {
-            HudCueHeight.Compact => 0.75,
-            HudCueHeight.Standard => 1,
-            _ => Math.Clamp(workAreaHeight * 0.32 / (rowHeight * rows), 0.75, 1),
-        };
 
     private HudPlaybackOptions PlaybackOptions() => new(
         StartDelayMs: (int)Math.Round(preferences.StartDelaySeconds * 1000),
@@ -82,7 +72,6 @@ public sealed partial class HudWindow
             CompactMode = CompactInput.IsChecked == true,
             LayoutIndex = Math.Max(0, CueLayout.SelectedIndex),
             LabelIndex = Math.Max(0, CueLabels.SelectedIndex),
-            CueHeight = (HudCueHeight)CueHeightSetting.SelectedIndex,
         }).Normalize();
         if (preferences == previous)
             return;
@@ -91,6 +80,8 @@ public sealed partial class HudWindow
             current.UpdateOptions(PlaybackOptions());
             if (previous.ShowBasic != preferences.ShowBasic || previous.ShowHeavy != preferences.ShowHeavy)
                 RefreshCueTimeline();
+            if (previous.LayoutIndex != preferences.LayoutIndex && preferences.Mode == HudPlaybackMode.Timed)
+                BeginCueLayoutTransition();
         }
         if (previous.LabelIndex != preferences.LabelIndex)
             ClearCueViews();
@@ -103,35 +94,49 @@ public sealed partial class HudWindow
     {
         var color = HudTheme.Get<Color>("HudPanelColor");
         var opacity = (byte)Math.Round(preferences.HudOpacity * 255);
-        CueStrip.Background = preferences.CompactMode ? Brushes.Transparent
-            : new SolidColorBrush(Color.FromArgb(opacity, color.R, color.G, color.B));
+        CueStrip.Background = new SolidColorBrush(Color.FromArgb(opacity, color.R, color.G, color.B));
         PlaybackSummary.IsVisible = package is not null && !preferences.CompactMode;
         UpdateHeaderControlsVisibility();
     }
 
     private void UpdateHeaderControlsVisibility()
     {
-        HeaderControls.IsVisible = windowsOverlay?.IsClickThrough != true;
-        PlaceHeaderNotices(DragHandle.Bounds.Width);
+        var canInteract = windowsOverlay?.IsClickThrough != true;
+        HeaderControls.IsVisible = canInteract;
+        CueResizeHandle.IsVisible = canInteract && package is not null;
+        if (!canInteract)
+            EndCueResize();
+        PlaceToolbar(DragHandle.Bounds.Width);
     }
 
     private void OnToolbarSizeChanged(object? sender, SizeChangedEventArgs e) =>
-        PlaceHeaderNotices(e.NewSize.Width);
+        PlaceToolbar(e.NewSize.Width);
 
-    private void PlaceHeaderNotices(double width)
+    private void PlaceToolbar(double width)
     {
-        var stacked = HeaderControls.IsVisible && width < 1040;
-        var besideToolbar = HeaderControls.IsVisible && !stacked;
-        Grid.SetRow(HeaderNotices, stacked ? 1 : 0);
+        var stacked = PlaybackControls.IsVisible && width < 760;
+        Grid.SetColumnSpan(HeaderControls, stacked ? 3 : 1);
+        Grid.SetRow(HeaderCommands, stacked ? 1 : 0);
+        Grid.SetColumnSpan(HeaderCommands, stacked ? 2 : 1);
+
+        var besideToolbar = HeaderControls.IsVisible && PlaybackControls.IsVisible && !stacked;
+        var besideCommands = HeaderControls.IsVisible && stacked;
+        Grid.SetRow(HeaderNotices, besideToolbar || !HeaderControls.IsVisible ? 0 : besideCommands ? 1 : 2);
         Grid.SetColumn(HeaderNotices, besideToolbar ? 1 : 0);
-        Grid.SetColumnSpan(HeaderNotices, stacked ? 3 : 1);
+        Grid.SetColumnSpan(HeaderNotices, besideToolbar ? 1 : besideCommands ? 2 : 4);
         HeaderNotices.HorizontalAlignment = besideToolbar ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 
-    private void OnReadoutSizeChanged(object? sender, SizeChangedEventArgs e)
+    private void OnReadoutSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        PlaceResourceReadout(e.NewSize.Width);
+
+    private void PlaceResourceReadout(double width)
     {
-        // Leave space for the action readout and a full team's resource meters.
-        var stacked = e.NewSize.Width < 665;
+        const double actionReadoutSpace = 540;
+        const double resourceSeparatorSpace = 24;
+        var meters = ResourceMeters.Children;
+        var metersWidth = meters.Sum(meter => meter.Width) + Math.Max(0, meters.Count - 1) * ResourceMeters.ItemSpacing;
+        var stacked = width < actionReadoutSpace + resourceSeparatorSpace + metersWidth;
         if (ResourcesPanel.Classes.Contains("hud-stacked") == stacked)
             return;
 
@@ -146,6 +151,7 @@ public sealed partial class HudWindow
         var saved = CueStrip.IsVisible ? null : preferences.WindowPosition;
         LauncherPrompt.IsVisible = false;
         PlaybackControls.IsVisible = ModeButton.IsVisible = WindowControls.IsVisible = true;
+        Feedback.TextWrapping = CountdownIndicator.TextWrapping = TextWrapping.NoWrap;
         CueStrip.IsVisible = true;
         Classes.Add("hud-playback");
         HudContent.Margin = new Thickness(0);
@@ -186,7 +192,7 @@ public sealed partial class HudWindow
 
     private void SchedulePlaybackPlacement()
     {
-        if (!CueStrip.IsVisible || !IsVisible)
+        if (!CueStrip.IsVisible || !IsVisible || cueResize is not null)
             return;
 
         // Let native title-bar dragging finish before snapping to the current screen edges.
@@ -211,8 +217,8 @@ public sealed partial class HudWindow
             ToggleClickThrough();
         if (windowsOverlay?.IsClickThrough != true)
         {
-            SettingsPanel.IsVisible = !SettingsPanel.IsVisible;
-            UpdateCountdownControls(player?.Snapshot());
+            SetSettingsExpanded(!settingsExpanded);
+            RenderPlayback();
         }
     }
 

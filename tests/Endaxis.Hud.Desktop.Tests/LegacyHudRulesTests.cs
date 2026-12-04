@@ -49,17 +49,17 @@ public sealed class LegacyHudRulesTests
         input.Tick(750);
         input.Set(LegacyKey.Skill4, false, 900);
         Assert.Equal(2, events.Count);
-        Assert.Equal(new LegacyHudInput(new(HudInputKind.Ultimate, 4), 700), events[1]);
+        Assert.Equal(new LegacyHudInput(new(HudInputKind.Ultimate, 4), 700, PressedAt: 500), events[1]);
     }
 
     [Fact]
     public void AutomaticCueHeightAdaptsToScreenAndRowCount()
     {
-        Assert.Equal(1, HudWindow.GetCueScale(HudCueHeight.Auto, 720, 94, 1));
-        Assert.Equal(0.75, HudWindow.GetCueScale(HudCueHeight.Auto, 720, 94, 4));
-        var scale = HudWindow.GetCueScale(HudCueHeight.Auto, 1080, 94, 4);
-        Assert.InRange(scale, 0.91, 0.93);
-        Assert.Equal(1, HudWindow.GetCueScale(HudCueHeight.Auto, 1440, 94, 4));
+        Assert.Equal(94, HudCueSizing.GetRowHeight(null, 94, 720, 1));
+        Assert.Equal(71, HudCueSizing.GetRowHeight(null, 94, 720, 4));
+        Assert.Equal(87, HudCueSizing.GetRowHeight(null, 94, 1080, 4));
+        Assert.Equal(94, HudCueSizing.GetRowHeight(null, 94, 1440, 4));
+        Assert.Equal(110, HudCueSizing.GetRowHeight(110, 94, 720, 4));
     }
 
     [Fact]

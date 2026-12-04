@@ -7,6 +7,29 @@ public sealed class WindowsSampleParityTests
 {
     private const int MouseAttack = 1 << (int)LegacyKey.Attack;
     private const int KeyboardCombo = 1 << (int)LegacyKey.Combo;
+
+    [Fact]
+    public void BackgroundAltDigitEmitsAnUltimateOnThePressEdgeOnly()
+    {
+        const int alt = WindowsGameInput.AltModifier;
+        const int digit = 1 << (int)LegacyKey.Skill3;
+        var events = new List<LegacyHudInput>();
+        var keyboard = new LegacyKeyboard(events.Add);
+        var controller = new LegacyKeyboard(_ => { });
+        var input = new WindowsGameInput();
+        input.ApplySample(0, null, 0, keyboard, controller, 0, useBackgroundKeyboard: true);
+        input.ApplySample(alt, null, 0, keyboard, controller, 5, useBackgroundKeyboard: true);
+        input.ApplySample(alt | digit, null, 0, keyboard, controller, 10, useBackgroundKeyboard: true);
+        Assert.Equal(new HudInput(HudInputKind.Ultimate, 3), Assert.Single(events).Input);
+        input.ApplySample(digit, null, 0, keyboard, controller, 20, useBackgroundKeyboard: true);
+        input.ApplySample(digit, null, 0, keyboard, controller, 260, useBackgroundKeyboard: true);
+        input.ApplySample(0, null, 0, keyboard, controller, 270, useBackgroundKeyboard: true);
+        input.ApplySample(alt | WindowsGameInput.AltWithOtherModifiers | digit, null, 0, keyboard, controller, 300, useBackgroundKeyboard: true);
+        input.ApplySample(0, null, 0, keyboard, controller, 310, useBackgroundKeyboard: true);
+        var ultimate = Assert.Single(events);
+        Assert.Equal(10, ultimate.Timestamp);
+        Assert.Null(ultimate.PressedAt);
+    }
     private const ushort ControllerAttack = 0x4000;
     private const ushort ControllerCombo = 0x0200;
 

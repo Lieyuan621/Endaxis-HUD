@@ -73,7 +73,7 @@ public sealed partial class HudWindow
             ? countdownReference is null ? "框选游戏倒计时中会再次出现的固定图样。" : "选区已保存，可以开始识别。"
             : "打开有动作的提示包，并暂停在定时模式。");
         CountdownIndicator.Text = armed ? countdownMessage : null;
-        CountdownIndicator.IsVisible = armed && !SettingsPanel.IsVisible;
+        CountdownIndicator.IsVisible = armed && !settingsExpanded;
     }
 
     private async Task SelectCountdownRegion()

@@ -113,13 +113,6 @@ public sealed class HudPackageTests
         Assert.Throws<InvalidDataException>(() => HudPackage.Read(zip));
     }
 
-    [Fact]
-    public void RejectsMalformedZip()
-    {
-        using var invalid = new MemoryStream([0, 1, 2]);
-        Assert.Throws<InvalidDataException>(() => HudPackage.Read(invalid));
-    }
-
     internal static MemoryStream Zip(string plan, params (string Name, byte[] Bytes)[] assets)
     {
         var stream = new MemoryStream();

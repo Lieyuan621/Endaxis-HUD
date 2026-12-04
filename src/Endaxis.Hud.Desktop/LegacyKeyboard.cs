@@ -4,23 +4,18 @@ namespace Endaxis.Hud.Desktop;
 
 internal enum LegacyKey { Skill1, Skill2, Skill3, Skill4, Switch1, Switch2, Switch3, Switch4, Combo, Attack }
 
-internal readonly record struct LegacyHudInput(HudInput Input, long Timestamp, bool? Pressed = null)
-{
-    public long GetPressTimestamp(long timestampFrequency) => Input.Kind == HudInputKind.Ultimate
-        ? Timestamp - LegacyKeyboard.SkillHoldTicks(timestampFrequency)
-        : Timestamp;
-}
+internal readonly record struct LegacyHudInput(HudInput Input, long Timestamp, bool? Pressed = null, long? PressedAt = null);
 
-/// <summary>The game's original short-press/long-press mapping, independent of event source.</summary>
+/// <summary>Maps skill taps, holds and direct ultimate shortcuts independently of the event source.</summary>
 internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestampFrequency = 1000)
 {
     private readonly long hold = SkillHoldTicks(timestampFrequency);
     private readonly long?[] pressedAt = new long?[10];
-    private readonly bool[] longPress = new bool[4];
+    private readonly bool[] ultimateEmitted = new bool[4];
 
-    internal static long SkillHoldTicks(long timestampFrequency) => (long)Math.Ceiling(timestampFrequency * 0.2);
+    private static long SkillHoldTicks(long timestampFrequency) => (long)Math.Ceiling(timestampFrequency * 0.2);
 
-    public void Set(LegacyKey key, bool pressed, long at)
+    public void Set(LegacyKey key, bool pressed, long at, bool directUltimate = false)
     {
         var index = (int)key;
         if (pressed == pressedAt[index].HasValue)
@@ -29,7 +24,12 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
         if (pressed)
         {
             pressedAt[index] = at;
-            if (key is >= LegacyKey.Switch1 and <= LegacyKey.Switch4)
+            if (directUltimate && key <= LegacyKey.Skill4)
+            {
+                ultimateEmitted[index] = true;
+                emit(new(new(HudInputKind.Ultimate, index + 1), at));
+            }
+            else if (key is >= LegacyKey.Switch1 and <= LegacyKey.Switch4)
                 emit(new(new(HudInputKind.Switch, index - (int)LegacyKey.Switch1 + 1), at));
             else if (key == LegacyKey.Combo)
                 emit(new(new(HudInputKind.ComboSkill), at));
@@ -43,9 +43,9 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
             Tick(at);
             var start = pressedAt[index]!.Value;
             pressedAt[index] = null;
-            if (!longPress[index])
+            if (!ultimateEmitted[index])
                 emit(new(new(HudInputKind.BattleSkill, index + 1), start));
-            longPress[index] = false;
+            ultimateEmitted[index] = false;
         }
         else
         {
@@ -57,12 +57,12 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
 
     public void Tick(long at)
     {
-        for (var slot = 0; slot < longPress.Length; slot++)
+        for (var slot = 0; slot < ultimateEmitted.Length; slot++)
         {
-            if (longPress[slot] || pressedAt[slot] is not { } press || at - press < hold)
+            if (ultimateEmitted[slot] || pressedAt[slot] is not { } press || at - press < hold)
                 continue;
-            longPress[slot] = true;
-            emit(new(new(HudInputKind.Ultimate, slot + 1), press + hold));
+            ultimateEmitted[slot] = true;
+            emit(new(new(HudInputKind.Ultimate, slot + 1), press + hold, PressedAt: press));
         }
     }
 
@@ -77,6 +77,6 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
     public void ResetKeys()
     {
         Array.Clear(pressedAt, 0, (int)LegacyKey.Attack);
-        Array.Clear(longPress);
+        Array.Clear(ultimateEmitted);
     }
 }

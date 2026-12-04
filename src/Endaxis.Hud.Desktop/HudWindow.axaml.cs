@@ -16,9 +16,8 @@ namespace Endaxis.Hud.Desktop;
 public sealed partial class HudWindow : Window
 {
     private const int MaxCachedIconSize = 256;
-    private const double CueRowHeight = 86;
     private const double CueTopInset = 14;
-    private const long CueFocusMs = 1200;
+    private const double CueFadeDistanceMs = 4200;
     private static readonly TimeSpan ReadoutInterval = TimeSpan.FromMilliseconds(32);
     private static readonly FilePickerFileType HudFiles = new("Endaxis HUD 提示包")
     {
@@ -35,7 +34,6 @@ public sealed partial class HudWindow : Window
     private readonly HashSet<string> visibleCueIds = new(StringComparer.Ordinal);
     private readonly List<string> expiredCueIds = [];
     private readonly List<Border> cueDividers = [];
-    private readonly Dictionary<string, long> confirmationTimes = new(StringComparer.Ordinal);
     private readonly LegacyKeyboard keyboard;
     private readonly LegacyKeyboard controller;
     private HudPackage? package;
@@ -62,6 +60,7 @@ public sealed partial class HudWindow : Window
         controller = new LegacyKeyboard(ApplyInput, clock.TimestampFrequency);
         InitializeComponent();
         InitializeSettings();
+        InitializeMotion();
         InitializeCountdown();
         timer.Tick += (_, _) => RenderPlayback(refreshImmediately: false);
         inputTimer.Tick += (_, _) =>
@@ -90,7 +89,11 @@ public sealed partial class HudWindow : Window
             notice = null;
             RenderPlayback();
         };
-        CueStrip.SizeChanged += (_, _) => RenderPlayback();
+        CueStrip.SizeChanged += (_, e) =>
+        {
+            if (e.PreviousSize.Width != e.NewSize.Width)
+                RenderPlayback();
+        };
         CueStrip.PointerPressed += OnAttackPressed;
         CueStrip.PointerReleased += OnAttackReleased;
         CueStrip.PointerCaptureLost += (_, _) =>
@@ -120,6 +123,7 @@ public sealed partial class HudWindow : Window
             settingsStore?.Save(preferences);
             hasStarted = false;
             ClearMatches();
+            BeginCueLayoutTransition(fadeReadout: true);
         });
         AddHandler(KeyDownEvent, OnHudKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnHudKeyUp, RoutingStrategies.Tunnel);
@@ -188,6 +192,7 @@ public sealed partial class HudWindow : Window
             var nextPlayer = new HudPlayer(next, clock, PlaybackOptions());
             nextPlayer.SetMode(preferences.Mode);
             DisarmCountdown();
+            EndCueLayoutTransition();
             var firstPackage = package is null;
             package = next;
             player = nextPlayer;
@@ -321,7 +326,7 @@ public sealed partial class HudWindow : Window
             UpdateHeaderControlsVisibility();
             if (native.IsClickThrough)
             {
-                SettingsPanel.IsVisible = false;
+                SetSettingsExpanded(false, animate: false);
                 SetNotice("悬停显示控制栏" + (native.HasLockShortcut ? "  ·  Ctrl+Alt+O 恢复操作" : "") +
                     (native.HasPlaybackShortcut ? "  ·  Ctrl+Alt+Space 播放／暂停" : ""));
             }
@@ -335,14 +340,12 @@ public sealed partial class HudWindow : Window
 
     private void UpdateKey(KeyEventArgs e, bool pressed)
     {
-        if (SettingsPanel.IsVisible && e.Source is TextBox)
+        if (SettingsMotionHost.IsVisible && e.Source is TextBox)
         {
             if (pressed)
                 ClearKeyboardInputs();
             return;
         }
-        if (pressed && e.KeyModifiers != KeyModifiers.None)
-            return;
         var key = e.Key switch
         {
             >= Key.D1 and <= Key.D4 => LegacyKey.Skill1 + (e.Key - Key.D1),
@@ -352,8 +355,12 @@ public sealed partial class HudWindow : Window
         };
         if (key is null || player?.Snapshot() is not { IsPlaying: true, WaitRemainingMs: 0 })
             return;
+        var altDigit = pressed && key <= LegacyKey.Skill4 && e.KeyModifiers == KeyModifiers.Alt;
+        if (pressed && e.KeyModifiers != KeyModifiers.None && !altDigit)
+            return;
+
         e.Handled = true;
-        keyboard.Set(key.Value, pressed, clock.GetTimestamp());
+        keyboard.Set(key.Value, pressed, clock.GetTimestamp(), directUltimate: altDigit);
         RenderPlayback();
     }
 
@@ -382,7 +389,7 @@ public sealed partial class HudWindow : Window
             return;
         Confirm(input.Pressed is { } pressed
             ? current.SetAttackHeld(pressed, input.Timestamp)
-            : current.Match(input.Input, input.Timestamp, input.GetPressTimestamp(clock.TimestampFrequency)));
+            : current.Match(input.Input, input.Timestamp, input.PressedAt));
     }
 
     private void ClearKeyboardInputs()
@@ -393,8 +400,12 @@ public sealed partial class HudWindow : Window
 
     private void Confirm(HudAction? action)
     {
-        if (action is not null)
-            confirmationTimes[action.Id] = clock.GetTimestamp();
+        if (action is null)
+            return;
+        var now = clock.GetTimestamp();
+        lastHitAt = now;
+        if (cueViews.TryGetValue(action.Id, out var view))
+            view.HitStartedAt = now;
     }
 
     private void ClearHeldInputs()
@@ -408,7 +419,7 @@ public sealed partial class HudWindow : Window
     private void ClearMatches()
     {
         ClearHeldInputs();
-        confirmationTimes.Clear();
+        ClearHitMotion();
     }
 
     private void SetNotice(string text)
@@ -436,11 +447,14 @@ public sealed partial class HudWindow : Window
         var snapshot = player?.Snapshot();
         var mode = snapshot?.Mode ?? HudPlaybackMode.Timed;
         CueFrame? cueFrame = null;
+        var rowHeight = 0;
         if (snapshot is { } state && player is { } current && cueTimeline is { } timeline)
         {
             var staggered = preferences.LayoutIndex == 1;
-            var scale = GetCueScale(preferences.CueHeight, playbackWorkAreaHeight,
-                UnscaledCueRowHeight, timeline.GetRowCount(mode, staggered));
+            var standardHeight = UnscaledCueRowHeight;
+            rowHeight = HudCueSizing.GetRowHeight(preferences.CueRowHeight, standardHeight, playbackWorkAreaHeight,
+                timeline.GetRowCount(mode, staggered));
+            var scale = Math.Min(1.25, rowHeight / (double)standardHeight);
             cueFrame = timeline.Project(mode, state.PositionMs, current.PracticeIndex, CueStrip.Bounds.Width,
                 staggered, preferences.SecondsAhead, playbackFrame, scale, gamepadKeycaps: preferences.LabelIndex == 1);
         }
@@ -458,7 +472,7 @@ public sealed partial class HudWindow : Window
 
         var now = clock.GetTimestamp();
         var ticking = snapshot is { IsPlaying: true };
-        var playbackStateChanged = timer.IsEnabled != ticking;
+        var playbackStateChanged = inputTimer.IsEnabled != ticking;
         if (refreshImmediately || playbackStateChanged)
             UpdatePlaybackControls(mode, snapshot);
         if (refreshImmediately || actionChanged || playbackStateChanged || lastReadoutUpdate is not { } previous ||
@@ -468,15 +482,18 @@ public sealed partial class HudWindow : Window
             RenderResources(snapshot?.PositionMs, cueFrame, snapshot?.IsFinished == true);
             lastReadoutUpdate = now;
         }
-        RenderCueStrip(cueFrame, snapshot, now, refreshImmediately || actionChanged || playbackStateChanged);
+        var cuesAnimating = RenderCueStrip(cueFrame, snapshot, rowHeight, now,
+            refreshImmediately || actionChanged || playbackStateChanged);
+        var uiAnimating = RenderMotion(now, actionChanged, snapshot?.WaitRemainingMs ?? 0);
 
         if (ticking)
             windowsGameInput?.Start(clock);
         else
             windowsGameInput?.Stop();
-        if (timer.IsEnabled != ticking)
+        var needsFrame = ticking || cuesAnimating || uiAnimating;
+        if (timer.IsEnabled != needsFrame)
         {
-            if (ticking)
+            if (needsFrame)
                 timer.Start();
             else
                 timer.Stop();
@@ -499,8 +516,9 @@ public sealed partial class HudWindow : Window
             : waiting ? $"{snapshot!.Value.WaitRemainingMs / 1000.0:0.0}s"
             : action is not null ? $"{Math.Max(0, action.StartMs - snapshot!.Value.PositionMs) / 1000.0:0.0}s" : "—";
         ClockLabel.Text = waiting ? "开播倒计时" : mode == HudPlaybackMode.Practice ? "练习进度" : "距下一组";
-        TimelineStatus.Text = snapshot is { } currentState && player is { } playback
-            ? $"{PlaybackStatus(currentState)}  ·  {FormatPlanTime(currentState.PositionMs)} / {FormatPlanTime(playback.PlaybackEndMs)}"
+        PlaybackPhase.Text = snapshot is { } currentState ? PlaybackStatus(currentState) : "";
+        TimelineStatus.Text = snapshot is { } state && player is { } playback
+            ? $"{FormatPlanTime(state.PositionMs)} / {FormatPlanTime(playback.PlaybackEndMs)}"
             : "";
     }
 
@@ -508,7 +526,7 @@ public sealed partial class HudWindow : Window
     {
         PlanName.Text = package?.Plan.Name ?? "Endaxis HUD";
         PlayButton.Content = snapshot?.IsPlaying == true ? "暂停" : "播放";
-        ModeButton.Content = mode == HudPlaybackMode.Timed ? "定时" : "练习";
+        ModeButton.Content = mode == HudPlaybackMode.Timed ? "定时播放" : "按键练习";
         ModeButton.Classes.Set("hud-selected", mode == HudPlaybackMode.Practice);
         CueLayout.IsEnabled = mode == HudPlaybackMode.Timed;
         PlayButton.IsEnabled = ResetButton.IsEnabled = ModeButton.IsEnabled = player is not null;
@@ -516,7 +534,7 @@ public sealed partial class HudWindow : Window
         LockButton.IsEnabled = windowsOverlay is not null;
         toolbar?.UpdatePlayback(player is not null, snapshot?.IsPlaying == true);
         Feedback.Text = notice ?? (mode == HudPlaybackMode.Practice && !hasStarted
-            ? "1–4 战技／长按终结  ·  E 连携  ·  F1–F4 切人  ·  鼠标左键普攻"
+            ? "1–4 战技／长按或 Alt+数字终结  ·  E 连携  ·  F1–F4 切人  ·  鼠标左键普攻"
             : null);
         Feedback.IsVisible = !string.IsNullOrEmpty(Feedback.Text);
         UpdateCountdownControls(snapshot);
@@ -533,7 +551,7 @@ public sealed partial class HudWindow : Window
         return $"{(timeMs < 0 ? "-" : "")}{tenths / 600}:{(tenths % 600) / 10:00}.{tenths % 10}";
     }
 
-    private void RenderCueStrip(CueFrame? frame, HudPlaybackSnapshot? snapshot, long now, bool refreshDetails)
+    private bool RenderCueStrip(CueFrame? frame, HudPlaybackSnapshot? snapshot, int rowHeight, long now, bool refreshDetails)
     {
         var group = snapshot?.IsFinished == true ? null : frame?.NextGroup;
         if (refreshDetails)
@@ -552,14 +570,21 @@ public sealed partial class HudWindow : Window
             }
         }
         if (frame is null)
-            return;
-        var rowHeight = Math.Ceiling(UnscaledCueRowHeight * frame.Scale);
-        CueStrip.Height = CueGate.Height = frame.RowCount * rowHeight;
+            return false;
+        var practiceIndex = snapshot?.Mode == HudPlaybackMode.Practice ? player?.PracticeIndex : null;
+        var changedStep = displayedPracticeIndex.HasValue && displayedPracticeIndex != practiceIndex;
+        displayedPracticeIndex = practiceIndex;
+        var targetHeight = frame.RowCount * rowHeight;
+        var layoutOpacity = UpdateCueLayoutTransition(targetHeight, now);
+        var animating = cueLayoutTransition.HasValue;
+        CueGate.Height = targetHeight;
+        UpdateCueHeightControls(rowHeight);
         LayoutCueDividers(frame.RowCount - 1, rowHeight);
         Canvas.SetLeft(CueGate, frame.GateX);
         var timedPosition = snapshot is { Mode: HudPlaybackMode.Timed } timed ? (long?)timed.PositionMs : null;
         CueGate.IsVisible = timedPosition.HasValue;
-        RenderTicks(frame.Ticks);
+        CueGate.Opacity = layoutOpacity;
+        RenderTicks(frame.Ticks, layoutOpacity);
         visibleCueIds.Clear();
         for (var index = 0; index < frame.Cues.Count; index++)
         {
@@ -573,24 +598,26 @@ public sealed partial class HudWindow : Window
             }
             var isBasic = LegacyCueTimeline.IsNormalAttack(cue.Action);
             view.Root.ZIndex = (isBasic ? 0 : frame.Cues.Count) + frame.Cues.Count - index;
-            view.Offset.X = cue.CenterX - view.Root.Width * frame.Scale / 2;
+            animating |= MoveCue(view, cue.CenterX - view.Root.Width * frame.Scale / 2,
+                practiceIndex.HasValue, changedStep, now);
             Canvas.SetTop(view.Root, CueTopInset * frame.Scale + cue.Row * rowHeight);
             var iconRadius = LegacyCueTimeline.IconSize * frame.Scale / 2;
             var remainingMs = timedPosition is { } position ? cue.Action.StartMs - position : 0;
-            var isFocused = remainingMs <= CueFocusMs && group?.Contains(cue.Action) == true;
+            var practiceTarget = practiceIndex.HasValue && group?.Contains(cue.Action) == true;
+            double cueOpacity;
             if (cue.IsPast)
             {
-                view.Root.Opacity = Math.Clamp(
+                cueOpacity = Math.Clamp(
                     (cue.CenterX - iconRadius) / Math.Max(1, frame.GateX - iconRadius) * 1.15, 0.1, 1);
             }
             else
             {
-                var distance = Math.Clamp((remainingMs - CueFocusMs) / 3600.0, 0, 1);
-                var distantOpacity = 1 - 0.45 * distance;
-                var deemphasizedAttack = timedPosition.HasValue && isBasic && !isFocused;
-                view.Root.Opacity = deemphasizedAttack ? distantOpacity * 0.76 : distantOpacity;
+                var distance = Math.Clamp(remainingMs / CueFadeDistanceMs, 0, 1);
+                var fade = distance * distance * (3 - 2 * distance);
+                cueOpacity = Lerp(1, isBasic ? 0.26 : 0.42, fade);
             }
-            UpdateCueView(view, cue, isFocused, now, frame.Scale);
+            view.Root.Opacity = layoutOpacity * cueOpacity;
+            animating |= UpdateCueView(view, cue, practiceTarget, now, frame.Scale);
         }
         expiredCueIds.Clear();
         foreach (var id in cueViews.Keys)
@@ -603,6 +630,7 @@ public sealed partial class HudWindow : Window
             CueStrip.Children.Remove(cueViews[id].Root);
             cueViews.Remove(id);
         }
+        return animating;
     }
 
     private void LayoutCueDividers(int count, double rowHeight)

@@ -48,6 +48,7 @@ public sealed class HudControlToolbarTests
             foreach (var id in new[] { "Play", "Settings", "Unlock" })
             {
                 var button = FindButton("HudToolbar" + id);
+                Assert.Null(button.RenderTransform);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
             }
             Assert.Equal(["play", "settings", "unlock"], actions);

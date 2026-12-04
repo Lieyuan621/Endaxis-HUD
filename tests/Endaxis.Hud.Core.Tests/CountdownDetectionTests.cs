@@ -27,37 +27,25 @@ public sealed class CountdownDetectionTests
     }
 
     [Fact]
-    public void InitialMatchRequiresThePatternToDisappearBeforeASecondAppearanceCanTrigger()
+    public void WaitsForTheInitialPatternToClearAndRequiresTwoConsecutiveMatches()
     {
         var detector = new CountdownDetection();
 
         Assert.Equal(CountdownDetectionPhase.Checking, detector.Phase);
         Assert.Null(detector.Observe(0.88, 0));
         Assert.Equal(CountdownDetectionPhase.WaitingForClear, detector.Phase);
-        Assert.Null(detector.Observe(1, 200));
+        Assert.Null(detector.Observe(1, 100));
         Assert.Equal(CountdownDetectionPhase.WaitingForClear, detector.Phase);
-        Assert.Null(detector.Observe(0.879, 400));
-        Assert.Equal(CountdownDetectionPhase.Watching, detector.Phase);
-        Assert.Null(detector.Observe(0.88, 600));
-        Assert.Equal(CountdownDetectionPhase.Confirming, detector.Phase);
-        Assert.Equal(600L, detector.Observe(0.91, 800));
-        Assert.Equal(CountdownDetectionPhase.Triggered, detector.Phase);
-        Assert.Null(detector.Observe(1, 1000));
-    }
-
-    [Fact]
-    public void AFrameBelowThresholdDiscardsAnUnconfirmedHit()
-    {
-        var detector = new CountdownDetection();
-
-        Assert.Null(detector.Observe(0, 0));
+        Assert.Null(detector.Observe(0.879, 150));
         Assert.Equal(CountdownDetectionPhase.Watching, detector.Phase);
         Assert.Null(detector.Observe(0.97, 200));
         Assert.Equal(CountdownDetectionPhase.Confirming, detector.Phase);
         Assert.Null(detector.Observe(double.NaN, 400));
         Assert.Equal(CountdownDetectionPhase.Watching, detector.Phase);
-        Assert.Null(detector.Observe(0.99, 600));
+        Assert.Null(detector.Observe(0.88, 600));
         Assert.Equal(600L, detector.Observe(0.9, 800));
+        Assert.Equal(CountdownDetectionPhase.Triggered, detector.Phase);
+        Assert.Null(detector.Observe(1, 1000));
     }
 
     private static byte[] MakeFrame(Func<int, int, byte> pixel)

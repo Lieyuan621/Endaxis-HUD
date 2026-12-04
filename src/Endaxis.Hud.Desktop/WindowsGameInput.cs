@@ -11,6 +11,9 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
     private const ushort RightShoulder = 0x200;
     private const ushort X = 0x4000;
     private const int Attack = 1 << (int)LegacyKey.Attack;
+    private const int SkillKeyMask = (1 << ((int)LegacyKey.Skill4 + 1)) - 1;
+    internal const int AltModifier = 1 << ((int)LegacyKey.Attack + 1);
+    internal const int AltWithOtherModifiers = AltModifier << 1;
     private static readonly ushort[] Skills = [X, 0x8000, 0x2000, 0x1000];
     private static readonly ushort[] Switches = [4, 1, 8, 2];
     private static readonly int[] VirtualKeys = [0x31, 0x32, 0x33, 0x34, 0x70, 0x71, 0x72, 0x73, 0x45, 0x01];
@@ -69,8 +72,15 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
     {
         var keys = 0;
         for (var i = 0; i < VirtualKeys.Length; i++)
-            if ((GetAsyncKeyState(VirtualKeys[i]) & 0x8000) != 0)
+            if (IsKeyDown(VirtualKeys[i]))
                 keys |= 1 << i;
+
+        if ((keys & SkillKeyMask) != 0 && IsKeyDown(0x12)) // VK_MENU (Alt)
+        {
+            keys |= AltModifier;
+            if (IsKeyDown(0x10) || IsKeyDown(0x11) || IsKeyDown(0x5B) || IsKeyDown(0x5C))
+                keys |= AltWithOtherModifiers;
+        }
 
         for (uint slot = 0; slot < 4; slot++)
         {
@@ -79,6 +89,8 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
         }
         return new(keys, null, 0);
     }
+
+    private static bool IsKeyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 
     internal void ApplySample(int keys, uint? slot, ushort buttons,
         LegacyKeyboard keyboard, LegacyKeyboard controller, long now, bool useBackgroundKeyboard)
@@ -116,8 +128,17 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
             return;
         var changed = next ^ last;
         for (var i = 0; i < (int)LegacyKey.Attack; i++)
-            if ((changed & (1 << i)) != 0)
-                decoder.Set((LegacyKey)i, (next & (1 << i)) != 0, now);
+        {
+            var bit = 1 << i;
+            if ((changed & bit) == 0)
+                continue;
+
+            var key = (LegacyKey)i;
+            var pressed = (next & bit) != 0;
+            var altDigit = pressed && key <= LegacyKey.Skill4 && (next & AltModifier) != 0;
+            if (!altDigit || (next & AltWithOtherModifiers) == 0)
+                decoder.Set(key, pressed, now, directUltimate: altDigit);
+        }
     }
 
     public void ResetKeyboard()
