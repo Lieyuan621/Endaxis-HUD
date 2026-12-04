@@ -161,13 +161,16 @@ public sealed class HudWindowTests
         window.Show();
         try
         {
-            using var plan = MakePackage();
+            using var plan = MakePackage(firstActionFields: ",\"element\":\"nature\"");
             Assert.True(window.TryLoad(plan));
             Click(window, "ModeButton");
             Click(window, "PlayButton");
             Dispatcher.UIThread.RunJobs();
             var feedback = Find<Border>(window, "HitGlow");
             var strip = Find<Canvas>(window, "CueStrip");
+            var battleKey = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-operation-keycap") && border.Child is TextBlock { Text: "1" });
+            var battleCue = Assert.IsType<StackPanel>(battleKey.Parent);
             var keycap = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
                 border => border.Classes.Contains("hud-operation-keycap") && border.Child is TextBlock { Text: "E" });
             var upcoming = Assert.IsType<StackPanel>(keycap.Parent);
@@ -179,19 +182,34 @@ public sealed class HudWindowTests
             Press(window, Key.D1);
             Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
             Assert.True(feedback.Opacity > 0);
-            Assert.Contains(strip.GetVisualDescendants().OfType<Control>(), control => control.Classes.Contains("hud-hit-ring"));
+            var ring = Assert.Single(battleCue.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(),
+                control => control.Classes.Contains("hud-hit-ring"));
+            Assert.Equal(Color.Parse("#F0F0F0"), Assert.IsAssignableFrom<ISolidColorBrush>(ring.Stroke).Color);
+            var marker = Assert.Single(battleCue.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-cue"));
+            Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(marker.BorderBrush).Color);
+            Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(battleKey.BorderBrush).Color);
             Assert.Equal(before, offset.X);
             clock.Now = 140;
             window.RenderPlayback();
             Assert.True(offset.X < before - 1,
                 $"Cue X before {before:0.00}, after {offset.X:0.00}, attached {upcoming.Parent is not null}");
 
+            clock.Now = 450;
+            window.RenderPlayback();
+            Assert.DoesNotContain(ring, battleCue.GetVisualDescendants());
+            Assert.Contains(battleCue.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-cue-confirmed") && border.IsEffectivelyVisible);
+
             Press(window, Key.E);
             Assert.Equal("已完成", Find<TextBlock>(window, "ActionName").Text);
             Assert.True(feedback.Opacity > 0);
-            clock.Now = 700;
+            clock.Now = 900;
             window.RenderPlayback();
             Assert.Equal(0, feedback.Opacity);
+            Click(window, "ResetButton");
+            Assert.DoesNotContain(strip.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-cue-confirmed") && border.IsEffectivelyVisible);
         }
         finally
         {
@@ -388,7 +406,7 @@ public sealed class HudWindowTests
         window.Show();
         try
         {
-            using var plan = MakePackage(firstCost: ",\"spCost\":20", resources: """
+            using var plan = MakePackage(firstActionFields: ",\"spCost\":20", resources: """
                 ,"resources":{"skillPoints":{"max":100,"points":[{"timeMs":-500,"value":8},{"timeMs":0,"value":30}]}}
                 """);
             Assert.True(window.TryLoad(plan));
@@ -658,8 +676,9 @@ public sealed class HudWindowTests
         window.Show();
         try
         {
-            using var plan = MakePackage(extraActions: """
+            using var plan = MakePackage(firstActionFields: ",\"element\":\"nature\"", extraActions: """
                 ,{"id":"same","trackId":"op","type":"comboSkill","name":"同帧连携","startMs":-500,"endMs":0}
+                ,{"id":"near","trackId":"op","type":"switch","name":"邻近切人","startMs":-400,"endMs":-400}
                 ,{"id":"end","trackId":"op","type":"switch","name":"末尾切人","startMs":500,"endMs":500}
                 """);
             Assert.True(window.TryLoad(plan));
@@ -671,18 +690,34 @@ public sealed class HudWindowTests
             window.RenderPlayback();
             Dispatcher.UIThread.RunJobs();
             var strip = Find<Canvas>(window, "CueStrip");
-            var badge = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
-                border => border.IsEffectivelyVisible && border.Classes.Contains("hud-cue-count"));
-            Assert.Equal("+1", Assert.IsType<TextBlock>(badge.Child).Text);
-            var marker = Assert.Single(Assert.IsType<Grid>(badge.Parent).Children.OfType<Border>(),
-                border => border.Classes.Contains("hud-cue"));
-            var left = marker.TranslatePoint(default, strip)!.Value;
-            var right = marker.TranslatePoint(new Point(marker.Bounds.Width, marker.Bounds.Height), strip)!.Value;
-            Assert.Equal(marker.Width * 71 / 94, right.X - left.X, 5);
-            Assert.InRange((left.X + right.X) / 2 - Canvas.GetLeft(Find<Border>(window, "CueGate")), -0.5, 0.5);
-            Assert.InRange(right.Y, 1, strip.Height);
+            var cues = new[] { "1", "E", "F1" }.Select(key => strip.Children.OfType<StackPanel>()
+                .Where(item => item.GetVisualDescendants().OfType<Border>()
+                    .Any(border => border.Classes.Contains("hud-operation-keycap") && border.Child is TextBlock label &&
+                        label.Text == key))
+                .MinBy(item => item.TranslatePoint(new Point(0, 0), strip)!.Value.X)!)
+                .ToArray();
+            Assert.All(cues, Assert.NotNull);
+            var battleKey = Assert.Single(cues[0].GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-operation-keycap"));
+            Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(battleKey.BorderBrush).Color);
+            foreach (var (left, right) in cues.Zip(cues.Skip(1)))
+            {
+                var leftEdge = left.TranslatePoint(new Point(left.Bounds.Width, 0), strip)!.Value.X;
+                Assert.True(leftEdge < right.TranslatePoint(new Point(0, 0), strip)!.Value.X);
+            }
+            Assert.All(cues, cue => Assert.InRange(
+                cue.TranslatePoint(new Point(0, cue.Bounds.Height), strip)!.Value.Y, 1, strip.Height));
+            Assert.Equal(2, cues.Take(2).Count(cue => cue.GetVisualDescendants().OfType<Border>()
+                .Any(border => border.Classes.Contains("hud-emphasis"))));
             var stripTop = strip.Bounds.Top;
             Click(window, "PlayButton");
+            clock.Now = 2300;
+            window.RenderPlayback();
+            Assert.Equal("邻近切人", Find<TextBlock>(window, "ActionName").Text);
+            Assert.Contains(cues[2], strip.Children);
+            Assert.Contains(cues[2].GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("hud-emphasis"));
+
             clock.Now = 2_850;
             window.RenderPlayback();
             Dispatcher.UIThread.RunJobs();
@@ -712,7 +747,7 @@ public sealed class HudWindowTests
                 ,{"id":"basic","trackId":"op","type":"basicAttack","name":"普通攻击","actionLabel":"A1","startMs":-400,"endMs":0}
                 ,{"id":"dive","trackId":"op","type":"dive","name":"下落攻击","icon":"assets/action.png","startMs":-300,"endMs":0}
                 ,{"id":"finisher","trackId":"op","type":"finisher","name":"处决","icon":"assets/action.png","startMs":-200,"endMs":0}
-                ,{"id":"ultimate","trackId":"op4","type":"ultimate","name":"终结技","startMs":300,"endMs":400}
+                ,{"id":"ultimate","trackId":"op4","type":"ultimate","name":"终结技","element":"cryo","startMs":300,"endMs":400}
                 ,{"id":"switch","trackId":"op4","type":"switch","name":"切人","startMs":500,"endMs":500}
                 """, includeActionIcon: true);
             Assert.True(window.TryLoad(plan));
@@ -738,7 +773,12 @@ public sealed class HudWindowTests
             Assert.Equal(Color.Parse("#F0F0F0"),
                 Assert.IsAssignableFrom<ISolidColorBrush>(Assert.IsType<TextBlock>(first.Child).Foreground).Color);
             Assert.Equal(Color.Parse("#463E16"), Assert.IsAssignableFrom<ISolidColorBrush>(cap.Background).Color);
-            AssertFits(FindKeycap("4 (Hold)"));
+            var ultimate = FindKeycap("4 (Hold)");
+            Assert.Equal(Color.Parse("#87CEFA"), Assert.IsAssignableFrom<ISolidColorBrush>(ultimate.BorderBrush).Color);
+            Assert.NotEqual(Color.Parse("#18181C"), Assert.IsAssignableFrom<ISolidColorBrush>(ultimate.Background).Color);
+            Assert.Equal(Color.Parse("#F0F0F0"),
+                Assert.IsAssignableFrom<ISolidColorBrush>(Assert.IsType<TextBlock>(ultimate.Child).Foreground).Color);
+            AssertFits(ultimate);
             AssertActionColors();
 
             var height = Find<NumericUpDown>(window, "CueHeightInput");
@@ -877,7 +917,7 @@ public sealed class HudWindowTests
     }
 
     private static MemoryStream MakePackage(string extraActions = "", string extraTracks = "",
-        string firstCost = "", string resources = "", bool includeActionIcon = false, byte[]? avatar = null,
+        string firstActionFields = "", string resources = "", bool includeActionIcon = false, byte[]? avatar = null,
         int endMs = 500)
     {
         var stream = new MemoryStream();
@@ -890,7 +930,7 @@ public sealed class HudWindowTests
                       "kind":"EndaxisHudPlan","schemaVersion":1,"name":"练习方案","startMs":-500,"endMs":{{endMs}},
                       "tracks":[{"id":"op","slot":1,"name":"队员甲","avatar":"assets/avatar.webp"}{{extraTracks}}],
                       "actions":[
-                        {"id":"first","trackId":"op","type":"battleSkill","name":"准备战技","startMs":-500,"endMs":0{{firstCost}}},
+                        {"id":"first","trackId":"op","type":"battleSkill","name":"准备战技","startMs":-500,"endMs":0{{firstActionFields}}},
                         {"id":"second","trackId":"op","type":"comboSkill","name":"结束连携","startMs":100,"endMs":500}
                         {{extraActions}}
                       ]{{resources}}

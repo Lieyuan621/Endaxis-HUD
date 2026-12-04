@@ -3,12 +3,12 @@ using Endaxis.Hud.Core;
 namespace Endaxis.Hud.Desktop;
 
 internal readonly record struct PositionedCue(HudAction Action, double CenterX, bool IsPast, int Row = 0,
-    int AdditionalCount = 0);
+    double RelativeScale = 1, int RepeatCount = 1, int MoreCount = 0, bool IsUpcoming = false,
+    long? LastStartMs = null);
 internal readonly record struct CueTick(int Seconds, double X, bool IsMajor);
 internal sealed class CueFrame
 {
     public List<PositionedCue> Cues { get; } = [];
-    public List<PositionedCue> SingleRowCandidates { get; } = [];
     public List<HudAction> NextGroup { get; } = [];
     public List<CueTick> Ticks { get; } = [];
     public double GateX { get; set; }
@@ -25,11 +25,20 @@ internal sealed class LegacyCueTimeline
     private const double MaxScrollPixelsPerSecond = 220;
     private const int MaxVisibleCues = 96;
     private const int MaxCuesAtSameTime = 4;
+    private const int SingleRowPreviewLength = 4;
+    private const double PackedCueScale = 0.86;
+    private const double PackedAttackScale = 0.68;
+    private const double CueGap = 8;
+
+    private readonly record struct SingleRowEntry(HudAction Action, long LastMs, int Count = 1);
+    private sealed record SingleRowGroup(List<SingleRowEntry> Entries, double RightEdge);
 
     private readonly IReadOnlyList<HudAction> timed;
     private readonly IReadOnlyList<HudAction> practice;
     private readonly HudAction[][] actionsByTrack;
     private readonly Dictionary<long, HudAction> simultaneousRepresentatives;
+    private readonly List<SingleRowGroup> singleRowGroups = [];
+    private (double PixelsPerMs, double Scale, bool Gamepad) singleRowLayout;
 
     public LegacyCueTimeline(IReadOnlyList<HudAction> timed, IReadOnlyList<HudAction> practice,
         IReadOnlyList<HudTrack>? tracks = null)
@@ -58,7 +67,6 @@ internal sealed class LegacyCueTimeline
     {
         var frame = destination ?? new CueFrame();
         frame.Cues.Clear();
-        frame.SingleRowCandidates.Clear();
         frame.NextGroup.Clear();
         frame.Ticks.Clear();
         var gate = Math.Min(width * 0.3, Math.Max(IconSize * 1.8, width * 0.12));
@@ -109,8 +117,7 @@ internal sealed class LegacyCueTimeline
 
         if (rowCount == 1)
         {
-            AppendVisible(timed, 0, frame.SingleRowCandidates);
-            PlaceSingleRowCues(frame, nextTime, gamepadKeycaps);
+            AppendSingleRowCues(frame, time, nextTime, width, pixelsPerMs, gamepadKeycaps);
         }
         else
         {
@@ -132,66 +139,106 @@ internal sealed class LegacyCueTimeline
                 var groupEnd = LowerBound(actions, cast.StartMs + 1);
                 if (x >= minimum)
                 {
-                    if (rowCount == 1)
-                    {
-                        var action = simultaneousRepresentatives.GetValueOrDefault(cast.StartMs, cast);
-                        visible.Add(new(action, x, cast.StartMs < time, AdditionalCount: groupEnd - i - 1));
-                    }
-                    else
-                    {
-                        for (var member = i; member < Math.Min(groupEnd, i + MaxCuesAtSameTime) &&
-                            visible.Count < limit; member++)
-                            visible.Add(new(actions[member], x, cast.StartMs < time - 10, row));
-                    }
+                    for (var member = i; member < Math.Min(groupEnd, i + MaxCuesAtSameTime) &&
+                        visible.Count < limit; member++)
+                        visible.Add(new(actions[member], x, cast.StartMs < time - 10, row));
                 }
                 i = groupEnd;
             }
         }
     }
 
-    private static void PlaceSingleRowCues(CueFrame frame, long? nextTime, bool gamepadKeycaps)
+    private void AppendSingleRowCues(CueFrame frame, long time, long? nextTime, double width,
+        double pixelsPerMs, bool gamepadKeycaps)
     {
-        var candidates = frame.SingleRowCandidates;
-        var visible = frame.Cues;
-
-        // Keep each visible cue at its true time. The next group reserves its space first.
-        foreach (var cue in candidates)
-            if (cue.Action.StartMs == nextTime)
-                Place(cue);
-        foreach (var cue in candidates)
-            if (!cue.IsPast && cue.Action.StartMs != nextTime && !IsNormalAttack(cue.Action))
-                Place(cue);
-        foreach (var cue in candidates)
-            if (!cue.IsPast && cue.Action.StartMs != nextTime && IsNormalAttack(cue.Action))
-                Place(cue);
-        for (var i = candidates.Count - 1; i >= 0; i--)
-            if (candidates[i].IsPast)
-                Place(candidates[i]);
-        visible.Sort(static (left, right) => left.CenterX.CompareTo(right.CenterX));
-
-        void Place(PositionedCue cue)
+        // Reserve space for labels as well as the circles, including long controller chords.
+        var spacing = ((gamepadKeycaps ? GamepadHoldCueWidth : CueWidth * PackedCueScale) + CueGap) * frame.Scale;
+        var layout = (pixelsPerMs, frame.Scale, gamepadKeycaps);
+        if (singleRowLayout != layout)
         {
-            var closest = -1;
-            var distance = double.PositiveInfinity;
-            var width = GetCueWidth(cue.Action, gamepadKeycaps);
-            for (var i = 0; i < visible.Count; i++)
+            singleRowLayout = layout;
+            BuildSingleRowGroups(pixelsPerMs, frame.Scale, spacing, gamepadKeycaps);
+        }
+
+        var origin = frame.GateX - time * pixelsPerMs;
+        var first = 0;
+        var last = singleRowGroups.Count;
+        while (first < last)
+        {
+            var middle = first + (last - first) / 2;
+            if (origin + singleRowGroups[middle].RightEdge < 0)
+                first = middle + 1;
+            else
+                last = middle;
+        }
+
+        for (var i = first; i < singleRowGroups.Count && frame.Cues.Count < MaxVisibleCues; i++)
+        {
+            var entries = singleRowGroups[i].Entries;
+            var x = frame.GateX + (entries[0].Action.StartMs - time) * pixelsPerMs;
+            if (x > width + GamepadHoldCueWidth * frame.Scale / 2)
+                break;
+
+            // Very dense groups use a fixed preview space. Show the next entries there as earlier ones pass.
+            var previewStart = 0;
+            var lastPreviewStart = Math.Max(0, entries.Count - SingleRowPreviewLength);
+            while (previewStart < lastPreviewStart)
             {
-                var separation = Math.Abs(visible[i].CenterX - cue.CenterX);
-                var spacing = (width / 2 + GetCueWidth(visible[i].Action, gamepadKeycaps) / 2 + 4) * frame.Scale;
-                if (separation < spacing && separation < distance)
+                var middle = previewStart + (lastPreviewStart - previewStart) / 2;
+                if (entries[middle].LastMs < time)
+                    previewStart = middle + 1;
+                else
+                    lastPreviewStart = middle;
+            }
+            var previewEnd = Math.Min(entries.Count, previewStart + SingleRowPreviewLength);
+            for (var j = previewStart; j < previewEnd && frame.Cues.Count < MaxVisibleCues; j++)
+            {
+                var entry = entries[j];
+                var relativeScale = entries.Count == 1 ? 1 : IsNormalAttack(entry.Action) ? PackedAttackScale : PackedCueScale;
+                var center = x + (j - previewStart) * spacing;
+                var halfWidth = GetCueWidth(entry.Action, gamepadKeycaps) * relativeScale * frame.Scale / 2;
+                if (center + halfWidth < 0 || center - halfWidth > width)
+                    continue;
+                frame.Cues.Add(new(entry.Action, center, entry.LastMs < time, RelativeScale: relativeScale,
+                    RepeatCount: entry.Count, MoreCount: j == previewEnd - 1 ? entries.Count - previewEnd : 0,
+                    IsUpcoming: nextTime is { } upcoming && entry.Action.StartMs <= upcoming && upcoming <= entry.LastMs,
+                    LastStartMs: entry.LastMs));
+            }
+        }
+    }
+
+    private void BuildSingleRowGroups(double pixelsPerMs, double scale, double spacing, bool gamepadKeycaps)
+    {
+        singleRowGroups.Clear();
+        for (var first = 0; first < timed.Count;)
+        {
+            var anchor = timed[first];
+            var entries = new List<SingleRowEntry> { new(anchor, anchor.StartMs) };
+            var anchorX = anchor.StartMs * pixelsPerMs;
+            var anchorRadius = GetCueWidth(anchor, gamepadKeycaps) * scale / 2;
+            var rightExtent = anchorRadius;
+            var end = first + 1;
+            for (; end < timed.Count; end++)
+            {
+                var action = timed[end];
+                var radius = GetCueWidth(action, gamepadKeycaps) * scale / 2;
+                if (action.StartMs * pixelsPerMs - anchorX >= rightExtent + CueGap * scale + radius)
+                    break;
+
+                var previous = entries[^1];
+                if (IsNormalAttack(action) && IsNormalAttack(previous.Action) && previous.Action.TrackId == action.TrackId)
                 {
-                    closest = i;
-                    distance = separation;
+                    entries[^1] = previous with { LastMs = action.StartMs, Count = previous.Count + 1 };
+                }
+                else
+                {
+                    entries.Add(new(action, action.StartMs));
+                    // Keep enough space even if a later entry with a wider label enters the preview.
+                    rightExtent = Math.Max(anchorRadius, (Math.Min(entries.Count, SingleRowPreviewLength) - 0.5) * spacing);
                 }
             }
-
-            if (closest < 0)
-                visible.Add(cue);
-            else if (!cue.IsPast)
-                visible[closest] = visible[closest] with
-                {
-                    AdditionalCount = visible[closest].AdditionalCount + cue.AdditionalCount + 1,
-                };
+            singleRowGroups.Add(new(entries, anchorX + rightExtent));
+            first = end;
         }
     }
 

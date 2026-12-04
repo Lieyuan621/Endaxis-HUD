@@ -4,6 +4,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Endaxis.Hud.Core;
+using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace Endaxis.Hud.Desktop;
 
@@ -13,9 +14,10 @@ public sealed partial class HudWindow
     private const double MinScaledKeycapFontSize = 11;
 
     private sealed record CueView(StackPanel Root, ScaleTransform Scale, TranslateTransform Offset, Grid Emblem,
-        Border Marker, ScaleTransform MarkerScale, TextBlock? ActionLabel, Border? Keycap, Border CountBadge)
+        Border Marker, ScaleTransform MarkerScale, Border? Keycap)
     {
-        public int AdditionalCount { get; set; }
+        public Border? CountBadge { get; set; }
+        public Border? ConfirmationBadge { get; set; }
         public long? HitStartedAt { get; set; }
         public Ellipse? HitRing { get; set; }
         public double? PracticeTarget { get; set; }
@@ -23,7 +25,7 @@ public sealed partial class HudWindow
     }
     private sealed record ResourceMeter(StackPanel Panel, TextBlock Value, ProgressBar Bar);
     private readonly IBrush activeCueBrush = HudTheme.Brush("HudAccentBrush");
-    private readonly IBrush confirmedCueBrush = HudTheme.Brush("HudSuccessBrush");
+    private readonly IBrush readyMeterBrush = HudTheme.Brush("HudSuccessBrush");
     private readonly IBrush cueTextBrush = HudTheme.Brush("HudTextBrush");
     private readonly IBrush cuePanelBrush = HudTheme.Brush("HudPanelBrush");
     private readonly IBrush cueMutedBrush = HudTheme.Brush("HudMutedBrush");
@@ -129,7 +131,6 @@ public sealed partial class HudWindow
         };
         if (actionFill is not null)
             marker.Background = actionFill;
-
         var emblem = new Grid
         {
             Width = diameter + 10, Height = diameter + 5,
@@ -143,13 +144,6 @@ public sealed partial class HudWindow
                 Fill = new ImageBrush { Source = avatar, Stretch = Stretch.UniformToFill },
             });
 
-        var countBadge = CreateCueBadge("");
-        countBadge.Classes.Add("hud-cue-count");
-        countBadge.HorizontalAlignment = HorizontalAlignment.Right;
-        countBadge.VerticalAlignment = VerticalAlignment.Top;
-        countBadge.IsVisible = false;
-        emblem.Children.Add(countBadge);
-
         var scale = new ScaleTransform();
         var offset = new TranslateTransform();
         var root = new StackPanel
@@ -160,14 +154,17 @@ public sealed partial class HudWindow
             RenderTransform = new TransformGroup { Children = { scale, offset } },
             Children = { emblem },
         };
-        TextBlock? actionLabel = null;
         Border? keycap = null;
         if (actionFill is null)
         {
             if (preferences.LabelIndex == 2)
             {
-                actionLabel = new TextBlock { Classes = { "hud-track-caption" }, Text = action.ActionLabel ?? action.Name };
-                root.Children.Add(actionLabel);
+                root.Children.Add(new TextBlock
+                {
+                    Classes = { "hud-track-caption" },
+                    Text = action.ActionLabel ?? action.Name,
+                    Foreground = cueTextBrush,
+                });
             }
             else if (OperationKeyLabel(action) is { } label)
             {
@@ -175,10 +172,10 @@ public sealed partial class HudWindow
                 root.Children.Add(keycap);
             }
         }
-        return new CueView(root, scale, offset, emblem, marker, markerScale, actionLabel, keycap, countBadge);
+        return new CueView(root, scale, offset, emblem, marker, markerScale, keycap);
     }
 
-    private static Border CreateOperationKeycap(HudAction action, string label)
+    private Border CreateOperationKeycap(HudAction action, string label)
     {
         var keycap = CreateCueBadge(label);
         keycap.Classes.Add("hud-operation-keycap");
@@ -188,6 +185,17 @@ public sealed partial class HudWindow
         ((TextBlock)keycap.Child!).FontSize = KeycapFontSize;
         keycap.Classes.Set("hud-combo-keycap", action.Type == "comboSkill");
         keycap.Classes.Set("hud-switch-keycap", action.Type == "switch");
+        if (action.Type is ("battleSkill" or "ultimate") && action.Element is { } element &&
+            elementBrushes.GetValueOrDefault(element) is ISolidColorBrush accent &&
+            cuePanelBrush is ISolidColorBrush panel)
+        {
+            const double tint = 0.16;
+            keycap.BorderBrush = accent;
+            keycap.Background = new SolidColorBrush(Color.FromRgb(
+                (byte)Math.Round(Lerp(panel.Color.R, accent.Color.R, tint)),
+                (byte)Math.Round(Lerp(panel.Color.G, accent.Color.G, tint)),
+                (byte)Math.Round(Lerp(panel.Color.B, accent.Color.B, tint))));
+        }
         return keycap;
     }
 
@@ -201,25 +209,53 @@ public sealed partial class HudWindow
             view.Scale.ScaleX = view.Scale.ScaleY = scale;
         if (scaleChanged && view.Keycap?.Child is TextBlock keyLabel)
             keyLabel.FontSize = Math.Max(KeycapFontSize, MinScaledKeycapFontSize / scale);
+        UpdateCueCount(view, cue);
 
-        if (view.AdditionalCount != cue.AdditionalCount)
+        var confirmed = player?.IsConfirmed(cue.Action.Id) == true;
+        if (confirmed && view.ConfirmationBadge is null)
         {
-            view.AdditionalCount = cue.AdditionalCount;
-            view.CountBadge.IsVisible = cue.AdditionalCount > 0;
-            ((TextBlock)view.CountBadge.Child!).Text = cue.AdditionalCount > 0 ? $"+{cue.AdditionalCount}" : "";
+            view.ConfirmationBadge = new Border
+            {
+                Classes = { "hud-cue-confirmed" },
+                Child = new ShapePath(),
+            };
+            view.Emblem.Children.Add(view.ConfirmationBadge);
         }
+        if (view.ConfirmationBadge is { } confirmation)
+            confirmation.IsVisible = confirmed;
 
-        var id = cue.Action.Id;
-        var confirmed = player?.IsConfirmed(id) == true;
         var hitProgress = MotionProgress(view.HitStartedAt, now, HitDuration);
         var flashed = hitProgress < 1;
         if (!flashed)
             view.HitStartedAt = null;
-        view.Marker.BorderBrush = confirmed ? confirmedCueBrush : practiceTarget ? activeCueBrush : ElementBrush(cue.Action);
-        view.Marker.Classes.Set("hud-emphasis", flashed || practiceTarget);
-        if (view.ActionLabel is { } label)
-            label.Foreground = confirmed ? confirmedCueBrush : cueTextBrush;
+        view.Marker.BorderBrush = practiceTarget ? activeCueBrush : ElementBrush(cue.Action);
+        view.Marker.Classes.Set("hud-emphasis", flashed || practiceTarget || cue is { RelativeScale: < 1, IsUpcoming: true });
         return AnimateHit(view, hitProgress);
+    }
+
+    private static void UpdateCueCount(CueView view, PositionedCue cue)
+    {
+        if (cue.RepeatCount <= 1 && cue.MoreCount == 0)
+        {
+            if (view.CountBadge is { } badge)
+                badge.IsVisible = false;
+            return;
+        }
+
+        if (view.CountBadge is null)
+        {
+            var badge = CreateCueBadge("");
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            badge.Margin = new Thickness(0, -4, 0, 0);
+            view.Emblem.Children.Add(badge);
+            view.CountBadge = badge;
+        }
+
+        var repeat = cue.RepeatCount > 1 ? $"×{cue.RepeatCount}" : "";
+        var more = cue.MoreCount > 0 ? $"+{cue.MoreCount}" : "";
+        var text = repeat.Length > 0 && more.Length > 0 ? $"{repeat} {more}" : repeat + more;
+        ((TextBlock)view.CountBadge.Child!).Text = text;
+        view.CountBadge.IsVisible = true;
     }
 
     private void BuildResourceViews()
@@ -307,7 +343,7 @@ public sealed partial class HudWindow
                 meter.Value.Text = ready ? "蓄满" : $"{value:0.#}/{energy.Max:0.#}";
                 meter.Value.Classes.Set("hud-success-text", ready);
                 meter.Bar.Value = value;
-                meter.Bar.Foreground = ready ? confirmedCueBrush : meterFillBrush;
+                meter.Bar.Foreground = ready ? readyMeterBrush : meterFillBrush;
             }
             if (comboWindow is null)
             {

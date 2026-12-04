@@ -589,19 +589,9 @@ public sealed partial class HudWindow : Window
         for (var index = 0; index < frame.Cues.Count; index++)
         {
             var cue = frame.Cues[index];
-            visibleCueIds.Add(cue.Action.Id);
-            if (!cueViews.TryGetValue(cue.Action.Id, out var view))
-            {
-                view = CreateCueView(cue.Action);
-                cueViews.Add(cue.Action.Id, view);
-                CueStrip.Children.Add(view.Root);
-            }
             var isBasic = LegacyCueTimeline.IsNormalAttack(cue.Action);
-            view.Root.ZIndex = (isBasic ? 0 : frame.Cues.Count) + frame.Cues.Count - index;
-            animating |= MoveCue(view, cue.CenterX - view.Root.Width * frame.Scale / 2,
-                practiceIndex.HasValue, changedStep, now);
-            Canvas.SetTop(view.Root, CueTopInset * frame.Scale + cue.Row * rowHeight);
-            var iconRadius = LegacyCueTimeline.IconSize * frame.Scale / 2;
+            var cueScale = frame.Scale * cue.RelativeScale;
+            var iconRadius = LegacyCueTimeline.IconSize * cueScale / 2;
             var remainingMs = timedPosition is { } position ? cue.Action.StartMs - position : 0;
             var practiceTarget = practiceIndex.HasValue && group?.Contains(cue.Action) == true;
             double cueOpacity;
@@ -609,15 +599,30 @@ public sealed partial class HudWindow : Window
             {
                 cueOpacity = Math.Clamp(
                     (cue.CenterX - iconRadius) / Math.Max(1, frame.GateX - iconRadius) * 1.15, 0.1, 1);
+                if (cue.RelativeScale < 1 && timedPosition is { } time && cue.LastStartMs is { } lastStart)
+                    cueOpacity = Math.Min(cueOpacity, Lerp(1, 0.45, Math.Clamp((time - lastStart) / 180.0, 0, 1)));
             }
             else
             {
                 var distance = Math.Clamp(remainingMs / CueFadeDistanceMs, 0, 1);
                 var fade = distance * distance * (3 - 2 * distance);
-                cueOpacity = Lerp(1, isBasic ? 0.26 : 0.42, fade);
+                cueOpacity = Lerp(1, isBasic ? 0.26 : cue.RelativeScale < 1 ? 0.58 : 0.42, fade);
             }
+
+            visibleCueIds.Add(cue.Action.Id);
+            if (!cueViews.TryGetValue(cue.Action.Id, out var view))
+            {
+                view = CreateCueView(cue.Action);
+                cueViews.Add(cue.Action.Id, view);
+                CueStrip.Children.Add(view.Root);
+            }
+            view.Root.ZIndex = (isBasic ? 0 : frame.Cues.Count) + frame.Cues.Count - index;
+            animating |= MoveCue(view, cue.CenterX - view.Root.Width * cueScale / 2,
+                practiceIndex.HasValue, changedStep, now);
+            var verticalInset = CueTopInset * frame.Scale + (frame.Scale - cueScale) * LegacyCueTimeline.IconSize / 2;
+            Canvas.SetTop(view.Root, verticalInset + cue.Row * rowHeight);
             view.Root.Opacity = layoutOpacity * cueOpacity;
-            animating |= UpdateCueView(view, cue, practiceTarget, now, frame.Scale);
+            animating |= UpdateCueView(view, cue, practiceTarget, now, cueScale);
         }
         expiredCueIds.Clear();
         foreach (var id in cueViews.Keys)

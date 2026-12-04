@@ -24,11 +24,11 @@
     <SolidColorBrush x:Key="HudDangerHoverBrush" Color="#38FF4D4F" />
     <SolidColorBrush x:Key="HudSuccessBrush" Color="#8DDB83" />
     <LinearGradientBrush x:Key="HudHitGlowBrush" StartPoint="0%,50%" EndPoint="100%,50%">
-      <GradientStop Color="#008DDB83" Offset="0" />
-      <GradientStop Color="#808DDB83" Offset="0.46" />
-      <GradientStop Color="#FF8DDB83" Offset="0.5" />
-      <GradientStop Color="#808DDB83" Offset="0.54" />
-      <GradientStop Color="#008DDB83" Offset="1" />
+      <GradientStop Color="#00F0F0F0" Offset="0" />
+      <GradientStop Color="#29F0F0F0" Offset="0.46" />
+      <GradientStop Color="#80F0F0F0" Offset="0.5" />
+      <GradientStop Color="#29F0F0F0" Offset="0.54" />
+      <GradientStop Color="#00F0F0F0" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="HudMeterBrush" Color="#A9BEC8" />
     <SolidColorBrush x:Key="HudTrackCaptionBrush" Color="{StaticResource HudPanelColor}" Opacity="0.78" />
@@ -303,8 +303,27 @@
     <Setter Property="Height" Value="52" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Stroke" Value="{DynamicResource HudSuccessBrush}" />
+    <Setter Property="Stroke" Value="{DynamicResource HudTextBrush}" />
     <Setter Property="StrokeThickness" Value="2" />
+  </Style>
+  <Style Selector="Border.hud-cue-confirmed">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{DynamicResource HudPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudTextBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+  <Style Selector="Border.hud-cue-confirmed > Path">
+    <Setter Property="Data" Value="M 1,4 L 3,6 L 7,2" />
+    <Setter Property="Stroke" Value="{DynamicResource HudTextBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.hud-resize-handle > Border">
     <Setter Property="Background" Value="{DynamicResource HudMutedBrush}" />

@@ -25,13 +25,14 @@ public sealed class LegacyHudRulesTests
     }
 
     [Fact]
-    public void DenseCueGroupKeepsItsCountWithoutAllocatingOneViewPerAction()
+    public void SimultaneousOverflowKeepsItsCountAndAReadablePreview()
     {
         var actions = Enumerable.Range(0, 1000).Select(i =>
             new HudAction($"cue:{i}", "a", "battleSkill", "战技", 1000, 1000)).ToArray();
         var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 700);
         Assert.Equal(actions.Length, frame.NextGroupCount);
-        Assert.Equal(actions.Length - 1, Assert.Single(frame.Cues).AdditionalCount);
+        Assert.Equal(["cue:0", "cue:1", "cue:2", "cue:3"], frame.Cues.Select(cue => cue.Action.Id));
+        Assert.Equal(996, frame.Cues[^1].MoreCount);
     }
 
     [Fact]
@@ -98,7 +99,8 @@ public sealed class LegacyHudRulesTests
         var keyboard = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920);
         Assert.Equal(2, keyboard.Cues.Count);
         var gamepad = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920, gamepadKeycaps: true);
-        Assert.Equal(1, Assert.Single(gamepad.Cues).AdditionalCount);
+        Assert.Equal(2, gamepad.Cues.Count);
+        Assert.True(gamepad.Cues[1].CenterX - gamepad.Cues[0].CenterX >= 104);
     }
 
     [Fact]
@@ -114,21 +116,43 @@ public sealed class LegacyHudRulesTests
         var timeline = new LegacyCueTimeline(plan.Actions, plan.Actions);
         var before = timeline.Project(HudPlaybackMode.Timed, 800, 0, 700);
         var now = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 700);
+        var nearby = now.Cues.Where(cue => cue.Action.StartMs < 2000).ToArray();
+        Assert.Equal(["one", "same", "adjacent"], nearby.Select(cue => cue.Action.Id));
+        Assert.All(nearby.Zip(nearby.Skip(1)), pair =>
+            Assert.True(pair.Second.CenterX - pair.First.CenterX >= 48));
         var next = now.Cues.Single(cue => cue.Action.Id == "one");
         Assert.Equal(now.GateX, next.CenterX);
-        Assert.Equal(2, next.AdditionalCount);
-        Assert.DoesNotContain(now.Cues, cue => cue.Action.Id is "same" or "adjacent");
-        Assert.True(before.Cues.Single(cue => cue.Action.Id == "one").CenterX > now.GateX);
-        Assert.All(now.Cues.Zip(now.Cues.Skip(1)), pair => Assert.True(pair.Second.CenterX - pair.First.CenterX >= 68));
+        var movement = before.Cues.Single(cue => cue.Action.Id == "one").CenterX - now.GateX;
+        Assert.True(movement > 0);
+        foreach (var cue in nearby)
+            Assert.Equal(movement, before.Cues.Single(previous => previous.Action.Id == cue.Action.Id).CenterX - cue.CenterX, 8);
         Assert.Equal(["one", "same"], now.NextGroup.Select(cast => cast.Id));
+        Assert.Equal(["one", "same"], nearby.Where(cue => cue.IsUpcoming).Select(cue => cue.Action.Id));
         var adjacent = timeline.Project(HudPlaybackMode.Timed, 1033, 0, 700);
         Assert.Equal("adjacent", Assert.Single(adjacent.NextGroup).Id);
-        Assert.Equal(adjacent.GateX, adjacent.Cues.Single(cue => cue.Action.Id == "adjacent").CenterX);
+        Assert.Equal("adjacent", Assert.Single(adjacent.Cues, cue => cue.IsUpcoming).Action.Id);
+        Assert.True(adjacent.Cues.Single(cue => cue.Action.Id == "one").IsPast);
 
         var practice = timeline.Project(HudPlaybackMode.Practice, 4000, 1, 700);
         Assert.Equal(practice.GateX, practice.Cues.Single(cue => cue.Action.Id == "same").CenterX);
         var ordered = practice.Cues.Select(cue => cue.CenterX).Order().ToArray();
         Assert.Equal(ordered[1] - ordered[0], ordered[2] - ordered[1], 8);
         Assert.Equal("same", Assert.Single(practice.NextGroup).Id);
+    }
+
+    [Fact]
+    public void SingleRowCombinesConsecutiveNormalAttacksWithoutHidingKeySkills()
+    {
+        HudAction[] actions =
+        [
+            new("attack1", "a", "basicAttack", "A1", 1000, 1000),
+            new("attack2", "a", "basicAttack", "A2", 1033, 1033),
+            new("skill", "a", "battleSkill", "战技", 1100, 1100),
+            new("heavy", "a", "basicAttack", "重击", 1166, 1166, HeavyAttack: true),
+        ];
+        var frame = new LegacyCueTimeline(actions, []).Project(HudPlaybackMode.Timed, 1033, 0, 1920);
+        Assert.Equal(["attack1", "skill", "heavy"], frame.Cues.Select(cue => cue.Action.Id));
+        Assert.Equal(2, frame.Cues[0].RepeatCount);
+        Assert.True(frame.Cues[0].IsUpcoming);
     }
 }
