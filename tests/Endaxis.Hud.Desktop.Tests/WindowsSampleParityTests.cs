@@ -5,27 +5,28 @@ namespace Endaxis.Hud.Desktop.Tests;
 
 public sealed class WindowsSampleParityTests
 {
-    private const int MouseAttack = 1 << (int)LegacyKey.Attack;
-    private const int KeyboardCombo = 1 << (int)LegacyKey.Combo;
+    private static readonly UInt128 MouseAttack = HudBindings.Default.KeyboardBit(1);
+    private static readonly UInt128 KeyboardCombo = HudBindings.Default.KeyboardBit('E');
 
     [Fact]
     public void BackgroundAltDigitEmitsAnUltimateOnThePressEdgeOnly()
     {
-        const int alt = WindowsGameInput.AltModifier;
-        const int digit = 1 << (int)LegacyKey.Skill3;
+        var alt = HudBindings.Default.KeyboardBit(164);
+        var ctrl = HudBindings.Default.KeyboardBit(162);
+        var digit = HudBindings.Default.KeyboardBit('3');
         var events = new List<LegacyHudInput>();
         var keyboard = new LegacyKeyboard(events.Add);
         var controller = new LegacyKeyboard(_ => { });
         var input = new WindowsGameInput();
-        input.ApplySample(0, null, 0, keyboard, controller, 0, useBackgroundKeyboard: true);
-        input.ApplySample(alt, null, 0, keyboard, controller, 5, useBackgroundKeyboard: true);
-        input.ApplySample(alt | digit, null, 0, keyboard, controller, 10, useBackgroundKeyboard: true);
+        input.ApplySample(new(0, null, 0), keyboard, controller, 0, useBackgroundKeyboard: true);
+        input.ApplySample(new(alt, null, 0), keyboard, controller, 5, useBackgroundKeyboard: true);
+        input.ApplySample(new(alt | digit, null, 0), keyboard, controller, 10, useBackgroundKeyboard: true);
         Assert.Equal(new HudInput(HudInputKind.Ultimate, 3), Assert.Single(events).Input);
-        input.ApplySample(digit, null, 0, keyboard, controller, 20, useBackgroundKeyboard: true);
-        input.ApplySample(digit, null, 0, keyboard, controller, 260, useBackgroundKeyboard: true);
-        input.ApplySample(0, null, 0, keyboard, controller, 270, useBackgroundKeyboard: true);
-        input.ApplySample(alt | WindowsGameInput.AltWithOtherModifiers | digit, null, 0, keyboard, controller, 300, useBackgroundKeyboard: true);
-        input.ApplySample(0, null, 0, keyboard, controller, 310, useBackgroundKeyboard: true);
+        input.ApplySample(new(digit, null, 0), keyboard, controller, 20, useBackgroundKeyboard: true);
+        input.ApplySample(new(digit, null, 0), keyboard, controller, 260, useBackgroundKeyboard: true);
+        input.ApplySample(new(0, null, 0), keyboard, controller, 270, useBackgroundKeyboard: true);
+        input.ApplySample(new(alt | ctrl | digit, null, 0), keyboard, controller, 300, useBackgroundKeyboard: true);
+        input.ApplySample(new(0, null, 0), keyboard, controller, 310, useBackgroundKeyboard: true);
         var ultimate = Assert.Single(events);
         Assert.Equal(10, ultimate.Timestamp);
         Assert.Null(ultimate.PressedAt);
@@ -40,13 +41,13 @@ public sealed class WindowsSampleParityTests
         var keyboard = new LegacyKeyboard(events.Add);
         var controller = new LegacyKeyboard(events.Add);
         var input = new WindowsGameInput();
-        input.ApplySample(0, 0, 0, keyboard, controller, 0, useBackgroundKeyboard: true);
-        input.ApplySample(MouseAttack, 0, 0, keyboard, controller, 10, useBackgroundKeyboard: true);
+        input.ApplySample(new(0, 0, 0), keyboard, controller, 0, useBackgroundKeyboard: true);
+        input.ApplySample(new(MouseAttack, 0, 0), keyboard, controller, 10, useBackgroundKeyboard: true);
         keyboard.ResetKeys();
         input.ResetKeyboard();
-        input.ApplySample(0, 0, ControllerAttack, keyboard, controller, 20, useBackgroundKeyboard: false);
-        input.ApplySample(MouseAttack, null, 0, keyboard, controller, 30, useBackgroundKeyboard: false);
-        input.ApplySample(0, null, 0, keyboard, controller, 40, useBackgroundKeyboard: false);
+        input.ApplySample(new(0, 0, ControllerAttack), keyboard, controller, 20, useBackgroundKeyboard: false);
+        input.ApplySample(new(MouseAttack, null, 0), keyboard, controller, 30, useBackgroundKeyboard: true);
+        input.ApplySample(new(0, null, 0), keyboard, controller, 40, useBackgroundKeyboard: true);
 
         Assert.Equal(new[]
         {
@@ -60,7 +61,7 @@ public sealed class WindowsSampleParityTests
     {
         var count = 0;
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var input = new WindowsGameInput(() =>
+        var input = new WindowsGameInput(probe: () =>
         {
             var sample = Interlocked.Increment(ref count);
             if (sample == 4)
@@ -99,7 +100,7 @@ public sealed class WindowsSampleParityTests
         var secondReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var count = 0;
         var restarting = 0;
-        var input = new WindowsGameInput(() =>
+        var input = new WindowsGameInput(probe: () =>
         {
             if (Volatile.Read(ref restarting) != 0)
             {
@@ -140,7 +141,7 @@ public sealed class WindowsSampleParityTests
         var beforeCount = 0;
         var afterCount = 0;
         var changedFocus = 0;
-        var input = new WindowsGameInput(() =>
+        var input = new WindowsGameInput(probe: () =>
         {
             if (Volatile.Read(ref changedFocus) != 0)
             {

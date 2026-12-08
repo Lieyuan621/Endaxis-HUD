@@ -13,16 +13,10 @@ public sealed record HudResourcePoint(long TimeMs, double Value);
 public sealed record HudSkillPoints(double Max, IReadOnlyList<HudResourcePoint> Points);
 public sealed record HudUltimateEnergy(string TrackId, double Max, IReadOnlyList<HudResourcePoint> Points);
 public sealed record HudComboWindow(string TrackId, long StartMs, long EndMs);
-public sealed record HudEnemyBuff(
-    string Id, string BuffId, string Name, long StartMs, long EndMs, int Layers,
-    int? DisplayCount = null, string? Icon = null, int? MaxStackCount = null,
-    long? StartSequence = null, string? EndReason = null);
-
 public sealed record HudResources(
     HudSkillPoints? SkillPoints = null,
     IReadOnlyList<HudUltimateEnergy>? UltimateEnergy = null,
-    IReadOnlyList<HudComboWindow>? ComboWindows = null,
-    IReadOnlyList<HudEnemyBuff>? EnemyBuffs = null);
+    IReadOnlyList<HudComboWindow>? ComboWindows = null);
 
 public sealed record HudPlan(
     string Name, long StartMs, long EndMs, IReadOnlyList<HudTrack> Tracks,

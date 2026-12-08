@@ -175,23 +175,7 @@ public sealed class HudPackage
         if (windows.Any(window => window is null || !trackIds.Contains(window.TrackId) ||
             !InRange(document, window.StartMs, window.EndMs)))
             throw Invalid("Invalid combo window.");
-        var enemyBuffs = resources.EnemyBuffs;
-        if (enemyBuffs is not null)
-        {
-            var buffIds = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var buff in enemyBuffs)
-            {
-                if (buff is null || !IsText(buff.Id) || !buffIds.Add(buff.Id) ||
-                    !IsText(buff.BuffId) || !IsText(buff.Name) || !IsOptionalText(buff.EndReason) ||
-                    !InRange(document, buff.StartMs, buff.EndMs) ||
-                    buff.Layers < 1 || buff.DisplayCount is < 0 || buff.MaxStackCount is < 0 ||
-                    buff.StartSequence is < 0)
-                    throw Invalid("Invalid enemy buff.");
-                ValidateAssetReference(buff.Icon);
-            }
-        }
-        return new HudResources(skillPoints, Freeze(energy), Freeze(windows),
-            enemyBuffs is null ? null : Freeze(enemyBuffs));
+        return new HudResources(skillPoints, Freeze(energy), Freeze(windows));
     }
 
     private static IReadOnlyList<HudResourcePoint> ValidatePoints(

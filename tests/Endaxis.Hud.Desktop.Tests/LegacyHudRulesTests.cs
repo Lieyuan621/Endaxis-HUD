@@ -6,22 +6,15 @@ namespace Endaxis.Hud.Desktop.Tests;
 public sealed class LegacyHudRulesTests
 {
     [Fact]
-    public void EnemyStateEndsInclusivelyOnlyForLifecycleTermination()
-    {
-        var buff = new HudEnemyBuff("a", "stack", "失衡", 100, 200, 1, EndReason: "stackChanged");
-        Assert.True(HudWindow.IsBuffPhaseVisible(buff, 199));
-        Assert.False(HudWindow.IsBuffPhaseVisible(buff, 200));
-        Assert.False(HudWindow.IsBuffPhaseVisible(buff with { EndReason = "targetChanged" }, 200));
-        Assert.True(HudWindow.IsBuffPhaseVisible(buff with { EndReason = "expired" }, 200));
-    }
-
-    [Fact]
     public void ControllerUsesDifferentActionsWithAndWithoutLeftShoulder()
     {
-        Assert.Equal(1 << (int)LegacyKey.Attack, WindowsGameInput.DecodeController(0x4000));
-        Assert.Equal(1 << (int)LegacyKey.Skill1, WindowsGameInput.DecodeController(0x4100));
+        var tracker = new ChordTracker(HudBindings.Default.Gamepad);
+        Assert.Equal(1 << (int)LegacyKey.Attack, tracker.Update(0x4000));
+        tracker.Reset(0);
+        Assert.Equal(1 << (int)LegacyKey.Skill1, tracker.Update(0x4100));
+        tracker.Reset(0);
         Assert.Equal((1 << (int)LegacyKey.Switch2) | (1 << (int)LegacyKey.Combo),
-            WindowsGameInput.DecodeController(0x301));
+            tracker.Update(0x301));
     }
 
     [Fact]

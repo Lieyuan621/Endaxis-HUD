@@ -100,10 +100,10 @@ public sealed partial class HudWindow
             StopRecording();
             return;
         }
-        if (choosingRecordingDirectory || countdownPicker is not null || !OpenButton.IsEnabled)
+        if (choosingRecordingDirectory || countdownPicker is not null || bindingWindow is not null || !OpenButton.IsEnabled)
             return;
 
-        if (recorder.Start(recordingDirectory))
+        if (recorder.Start(recordingDirectory, bindings.Recording))
         {
             DisarmCountdown();
             if (player?.Snapshot().IsPlaying == true)

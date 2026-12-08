@@ -14,19 +14,16 @@ internal sealed record Binding(
     BindingControl[] Controls,
     BindingControl[]? Unless = null);
 
-internal sealed record BindingProfile(int Version, Binding[] Bindings);
-
 internal sealed record CompiledBindings(IReadOnlyDictionary<int, string> KeyMap, Binding[] Bindings);
 
 internal static class Bindings
 {
+    internal const double TriggerPressPoint = 0.5;
+    internal const double TriggerReleasePoint = 0.4;
     internal static JsonSerializerOptions JsonOptions { get; } = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
     };
 
     private static readonly Dictionary<string, int> Keyboard = CreateKeyboardMap();
@@ -34,12 +31,15 @@ internal static class Bindings
     {
         ["Button0"] = 1, ["Button1"] = 4, ["Button2"] = 2, ["Button3"] = 5, ["Button4"] = 6,
     };
-    private static readonly HashSet<string> Gamepad =
+    internal static IReadOnlyDictionary<string, int> KeyboardControls => Keyboard;
+    internal static IReadOnlyDictionary<string, int> MouseControls => Mouse;
+    internal static readonly string?[] GamepadButtonCodes =
     [
-        "A", "B", "X", "Y", "LeftStick", "RightStick", "Start", "Back", "LeftShoulder", "RightShoulder",
-        "DpadLeft", "DpadRight", "DpadUp", "DpadDown", "LeftTrigger", "RightTrigger",
-        "LeftX", "LeftY", "RightX", "RightY",
+        "DpadUp", "DpadDown", "DpadLeft", "DpadRight", "Start", "Back", "LeftStick", "RightStick",
+        "LeftShoulder", "RightShoulder", null, null, "A", "B", "X", "Y", "LeftTrigger", "RightTrigger",
     ];
+    private static readonly HashSet<string> Gamepad = GamepadButtonCodes.OfType<string>()
+        .Concat(["LeftX", "LeftY", "RightX", "RightY"]).ToHashSet(StringComparer.Ordinal);
 
     private static Dictionary<string, int> CreateKeyboardMap()
     {
@@ -60,13 +60,13 @@ internal static class Bindings
         return keys;
     }
 
-    public static BindingProfile DefaultProfile()
+    public static Binding[] CreateDefaults()
     {
         List<Binding> bindings = [];
-        void Bind(string action, string device, string[] codes, string[]? unless = null)
+        void Bind(string action, string device, string[] codes)
         {
             BindingControl Control(string code) => new(device, code);
-            bindings.Add(new(action, codes.Select(Control).ToArray(), unless?.Select(Control).ToArray()));
+            bindings.Add(new(action, codes.Select(Control).ToArray()));
         }
 
         Bind("attack", "mouse", ["Button0"]);
@@ -77,20 +77,20 @@ internal static class Bindings
         // Q 在不同界面中可用于轮换主控或确认战技，录制保留这两个候选动作。
         Bind("switchNext", "keyboard", ["KeyQ"]);
         Bind("confirmSkill", "keyboard", ["KeyQ"]);
-        Bind("switchNext", "gamepad", ["DpadLeft"], ["LeftShoulder"]);
+        Bind("switchNext", "gamepad", ["DpadLeft"]);
         Bind("moveForward", "keyboard", ["KeyW"]);
         Bind("moveBack", "keyboard", ["KeyS"]);
         Bind("moveLeft", "keyboard", ["KeyA"]);
         Bind("moveRight", "keyboard", ["KeyD"]);
         Bind("jump", "keyboard", ["Space"]);
         Bind("dash", "keyboard", ["ShiftLeft"]);
-        Bind("attack", "gamepad", ["X"], ["LeftShoulder"]);
-        Bind("dash", "gamepad", ["B"], ["LeftShoulder"]);
-        Bind("jump", "gamepad", ["A"], ["LeftShoulder"]);
+        Bind("attack", "gamepad", ["X"]);
+        Bind("dash", "gamepad", ["B"]);
+        Bind("jump", "gamepad", ["A"]);
         foreach (var action in new[] { "interact", "pickupAll" })
         {
             Bind(action, "keyboard", ["KeyF"]);
-            Bind(action, "gamepad", ["Y"], ["LeftShoulder"]);
+            Bind(action, "gamepad", ["Y"]);
         }
         Bind("moveX", "gamepad", ["LeftX"]);
         Bind("moveY", "gamepad", ["LeftY"]);
@@ -101,51 +101,22 @@ internal static class Bindings
         for (int slot = 1; slot <= 4; slot++)
         {
             string digit = "Digit" + slot;
-            Bind("slotSkill" + slot, "keyboard", [digit], alt);
+            Bind("slotSkill" + slot, "keyboard", [digit]);
             foreach (var modifier in alt) Bind("slotUltimate" + slot, "keyboard", [modifier, digit]);
             Bind("switch" + slot, "keyboard", ["F" + slot]);
             Bind("slotSkill" + slot, "gamepad", ["LeftShoulder", skill[slot - 1]]);
             Bind("switch" + slot, "gamepad", ["LeftShoulder", leader[slot - 1]]);
         }
-        return new(1, bindings.ToArray());
+        return bindings.ToArray();
     }
 
-    public static CompiledBindings Load(string filename)
+    public static CompiledBindings Compile(IReadOnlyList<Binding> bindings)
     {
-        if (!File.Exists(filename))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filename))!);
-            string temporary = filename + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                var pretty = new JsonSerializerOptions(JsonOptions) { WriteIndented = true };
-                File.WriteAllText(temporary, JsonSerializer.Serialize(DefaultProfile(), pretty) + "\n");
-                try { File.Move(temporary, filename); }
-                catch (IOException) when (File.Exists(filename)) { }
-            }
-            finally { File.Delete(temporary); }
-        }
-        try
-        {
-            var profile = JsonSerializer.Deserialize<BindingProfile>(File.ReadAllText(filename), JsonOptions);
-            return Compile(profile ?? throw new InvalidDataException("Expected a binding profile."));
-        }
-        catch (Exception error) when (error is InvalidDataException or JsonException)
-        {
-            throw new InvalidDataException($"{filename}: {error.Message}", error);
-        }
-    }
-
-    public static CompiledBindings Compile(BindingProfile profile)
-    {
-        if (profile.Version != 1 || profile.Bindings is null)
-            throw new InvalidDataException("Expected version 1 and bindings[].");
-
         var keyMap = Mouse.ToDictionary(pair => pair.Value, pair => pair.Key);
         List<Binding> compiled = [];
-        for (int index = 0; index < profile.Bindings.Length; index++)
+        for (int index = 0; index < bindings.Count; index++)
         {
-            var binding = profile.Bindings[index];
+            var binding = bindings[index];
             string label = $"bindings[{index}]";
             if (binding is null || string.IsNullOrWhiteSpace(binding.Action) ||
                 binding.Action.Trim() != binding.Action || binding.Controls is not { Length: > 0 })

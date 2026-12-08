@@ -2,7 +2,11 @@ using Endaxis.Hud.Core;
 
 namespace Endaxis.Hud.Desktop;
 
-internal enum LegacyKey { Skill1, Skill2, Skill3, Skill4, Switch1, Switch2, Switch3, Switch4, Combo, Attack }
+internal enum LegacyKey
+{
+    Skill1, Skill2, Skill3, Skill4, Switch1, Switch2, Switch3, Switch4, Combo, Attack,
+    Ultimate1, Ultimate2, Ultimate3, Ultimate4,
+}
 
 internal readonly record struct LegacyHudInput(HudInput Input, long Timestamp, bool? Pressed = null, long? PressedAt = null);
 
@@ -10,12 +14,12 @@ internal readonly record struct LegacyHudInput(HudInput Input, long Timestamp, b
 internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestampFrequency = 1000)
 {
     private readonly long hold = SkillHoldTicks(timestampFrequency);
-    private readonly long?[] pressedAt = new long?[10];
+    private readonly long?[] pressedAt = new long?[(int)LegacyKey.Ultimate4 + 1];
     private readonly bool[] ultimateEmitted = new bool[4];
 
     private static long SkillHoldTicks(long timestampFrequency) => (long)Math.Ceiling(timestampFrequency * 0.2);
 
-    public void Set(LegacyKey key, bool pressed, long at, bool directUltimate = false)
+    public void Set(LegacyKey key, bool pressed, long at)
     {
         var index = (int)key;
         if (pressed == pressedAt[index].HasValue)
@@ -24,11 +28,8 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
         if (pressed)
         {
             pressedAt[index] = at;
-            if (directUltimate && key <= LegacyKey.Skill4)
-            {
-                ultimateEmitted[index] = true;
-                emit(new(new(HudInputKind.Ultimate, index + 1), at));
-            }
+            if (key is >= LegacyKey.Ultimate1 and <= LegacyKey.Ultimate4)
+                emit(new(new(HudInputKind.Ultimate, index - (int)LegacyKey.Ultimate1 + 1), at));
             else if (key is >= LegacyKey.Switch1 and <= LegacyKey.Switch4)
                 emit(new(new(HudInputKind.Switch, index - (int)LegacyKey.Switch1 + 1), at));
             else if (key == LegacyKey.Combo)
@@ -76,7 +77,9 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
 
     public void ResetKeys()
     {
-        Array.Clear(pressedAt, 0, (int)LegacyKey.Attack);
+        var attack = pressedAt[(int)LegacyKey.Attack];
+        Array.Clear(pressedAt);
+        pressedAt[(int)LegacyKey.Attack] = attack;
         Array.Clear(ultimateEmitted);
     }
 }

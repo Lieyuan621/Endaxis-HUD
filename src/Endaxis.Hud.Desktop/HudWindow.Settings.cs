@@ -78,7 +78,8 @@ public sealed partial class HudWindow
         if (player is { } current)
         {
             current.UpdateOptions(PlaybackOptions());
-            if (previous.ShowBasic != preferences.ShowBasic || previous.ShowHeavy != preferences.ShowHeavy)
+            if (previous.ShowBasic != preferences.ShowBasic || previous.ShowHeavy != preferences.ShowHeavy ||
+                previous.LabelIndex != preferences.LabelIndex)
                 RefreshCueTimeline();
             if (previous.LayoutIndex != preferences.LayoutIndex && preferences.Mode == HudPlaybackMode.Timed)
                 BeginCueLayoutTransition();

@@ -21,9 +21,11 @@ internal sealed partial class WindowsOverlay : IDisposable
 
     private readonly Window window;
     private readonly nint handle;
-    private readonly Dictionary<int, Action> commands = [];
+    private readonly Dictionary<int, (uint Key, string Name, Action Command)> shortcuts = [];
+    private readonly HashSet<int> registered = [];
     private readonly List<string> unavailableShortcuts = [];
     private int? styleBeforeLock;
+    private bool shortcutsSuspended;
     private bool disposed;
 
     private WindowsOverlay(Window window, nint handle, Action toggleLock, Action togglePlayback,
@@ -42,9 +44,9 @@ internal sealed partial class WindowsOverlay : IDisposable
         Win32Properties.AddWndProcHookCallback(window, OnWindowMessage);
     }
 
-    public bool HasLockShortcut => commands.ContainsKey(LockHotKey);
-    public bool HasPlaybackShortcut => commands.ContainsKey(PlaybackHotKey);
-    public bool HasRecordingShortcut => commands.ContainsKey(RecordingHotKey);
+    public bool HasLockShortcut => registered.Contains(LockHotKey);
+    public bool HasPlaybackShortcut => registered.Contains(PlaybackHotKey);
+    public bool HasRecordingShortcut => registered.Contains(RecordingHotKey);
     public IReadOnlyList<string> UnavailableShortcuts => unavailableShortcuts;
     public bool IsClickThrough => styleBeforeLock is not null;
 
@@ -56,10 +58,32 @@ internal sealed partial class WindowsOverlay : IDisposable
 
     private void Register(int id, uint key, string keyName, Action command)
     {
+        shortcuts.Add(id, (key, keyName, command));
+        TryRegister(id, key, keyName);
+    }
+
+    private void TryRegister(int id, uint key, string keyName)
+    {
         if (RegisterHotKey(handle, id, ControlAltNoRepeat, key) != 0)
-            commands.Add(id, command);
+            registered.Add(id);
         else
             unavailableShortcuts.Add($"Ctrl+Alt+{keyName}");
+    }
+
+    public void SuspendShortcuts(bool suspended)
+    {
+        if (disposed || suspended == shortcutsSuspended)
+            return;
+        shortcutsSuspended = suspended;
+        if (suspended)
+        {
+            UnregisterShortcuts();
+            return;
+        }
+
+        unavailableShortcuts.Clear();
+        foreach (var (id, shortcut) in shortcuts)
+            TryRegister(id, shortcut.Key, shortcut.Name);
     }
 
     public bool ToggleClickThrough()
@@ -98,12 +122,14 @@ internal sealed partial class WindowsOverlay : IDisposable
         if (message != HotKeyMessage)
             return 0;
 
-        if (commands.TryGetValue(wParam.ToInt32(), out var command))
+        var id = wParam.ToInt32();
+        if (registered.Contains(id))
         {
             handled = true;
+            var command = shortcuts[id].Command;
             Dispatcher.UIThread.Post(() =>
             {
-                if (!disposed)
+                if (!disposed && !shortcutsSuspended)
                     command();
             });
         }
@@ -115,10 +141,15 @@ internal sealed partial class WindowsOverlay : IDisposable
         if (disposed)
             return;
         disposed = true;
-        foreach (var id in commands.Keys)
-            UnregisterHotKey(handle, id);
-        commands.Clear();
+        UnregisterShortcuts();
         Win32Properties.RemoveWndProcHookCallback(window, OnWindowMessage);
+    }
+
+    private void UnregisterShortcuts()
+    {
+        foreach (var id in registered)
+            UnregisterHotKey(handle, id);
+        registered.Clear();
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]

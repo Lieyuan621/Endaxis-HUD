@@ -38,34 +38,24 @@ public sealed class HudPackageTests
         Assert.Null(package.Plan.Actions[0].SpCost);
         Assert.Null(package.Plan.Actions[0].ActionLabel);
         Assert.Null(package.Plan.Actions[0].Element);
-        Assert.Null(package.Plan.Resources.EnemyBuffs);
     }
 
     [Fact]
-    public void ReadsVersionOnePackageWithRetiredActionStatusEffects()
+    public void ReadsActionCueData()
     {
         const string manifest = """
             {"kind":"EndaxisHudPlan","schemaVersion":1,"name":"排轴","startMs":-500,"endMs":1000,
              "tracks":[{"id":"first","slot":1,"name":"一号"}],
              "actions":[{"id":"cast","trackId":"first","type":"battleSkill","name":"战技","startMs":0,"endMs":100,
-                         "spCost":35.5,"actionLabel":"战技","element":"cryo",
-                         "statusEffects":[{"result":"冻结","from":"灼热附着","icon":"assets/a.webp","fromIcon":"assets/missing.png"}]}],
-             "resources":{"enemyBuffs":[{"id":"frozen:4","buffId":"frozen","name":"冻结","startMs":100,"endMs":750,
-                                        "layers":2,"displayCount":2,"icon":"assets/a.webp","maxStackCount":1,
-                                        "startSequence":4,"endReason":"stackChanged"}]}}
+                         "spCost":35.5,"actionLabel":"战技","element":"cryo"}]}
             """;
 
-        using var zip = Zip(manifest, ("assets/a.webp", [1, 2]));
+        using var zip = Zip(manifest);
         var package = HudPackage.Read(zip);
         var action = Assert.Single(package.Plan.Actions);
         Assert.Equal(35.5, action.SpCost);
         Assert.Equal("战技", action.ActionLabel);
         Assert.Equal("cryo", action.Element);
-        var enemyBuff = Assert.Single(package.Plan.Resources!.EnemyBuffs!);
-        Assert.Equal(
-            new HudEnemyBuff("frozen:4", "frozen", "冻结", 100, 750, 2, 2, "assets/a.webp", 1, 4, "stackChanged"),
-            enemyBuff);
-        Assert.Equal(new byte[] { 1, 2 }, package.FindAsset(enemyBuff.Icon)!.Value.ToArray());
     }
 
     [Theory]

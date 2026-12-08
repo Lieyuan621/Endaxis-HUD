@@ -58,8 +58,8 @@
             </Button>
             <Button x:Name="RecorderButton" Content="录制" IsVisible="False"
                     ToolTip.Tip="战斗按键录制" AutomationProperties.AutomationId="HudRecorder" />
+            <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="HUD 设置" />
             <StackPanel x:Name="WindowControls" IsVisible="False" Orientation="Horizontal" Spacing="4">
-              <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="提示设置" />
               <Border Classes="hud-window-actions" IsVisible="{Binding #LockButton.IsVisible}">
                 <Button x:Name="LockButton" Content="鼠标穿透" IsVisible="False"
                         AutomationProperties.AutomationId="HudLock"
@@ -152,6 +152,7 @@
                 <CheckBox x:Name="BasicInput" IsChecked="True" Content="普通攻击类" />
                 <CheckBox x:Name="HeavyInput" IsChecked="True" Content="重击" />
                 <CheckBox x:Name="CompactInput" Content="精简模式" />
+                <Button x:Name="EditBindingsButton" Content="自定义键位" />
               </WrapPanel>
               <TextBlock x:Name="ShortcutStatus" Classes="hud-caption hud-status" TextWrapping="Wrap" />
               <Border x:Name="CountdownSettings" Classes="hud-section" IsVisible="False" Padding="0,8,0,0">
@@ -210,15 +211,11 @@
                                HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="False"
                                ToolTip.Tip="{Binding #SkillPointStatus.Text}" />
                   </Grid>
-                  <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                    <TextBlock x:Name="RelatedActions" MaxWidth="196"
-                               Classes="hud-muted hud-caption" VerticalAlignment="Center" IsVisible="False"
-                               AutomationProperties.AutomationId="HudRelatedActions"
-                               ToolTip.Tip="{Binding #RelatedActions.Text}" />
-                    <StackPanel Grid.Column="1" x:Name="EnemyBuffs" IsVisible="False"
-                                ClipToBounds="True" Orientation="Horizontal" Spacing="8"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" />
-                  </Grid>
+                  <TextBlock Grid.Row="1" x:Name="RelatedActions" MaxWidth="196"
+                             Classes="hud-muted hud-caption" HorizontalAlignment="Left"
+                             VerticalAlignment="Center" IsVisible="False"
+                             AutomationProperties.AutomationId="HudRelatedActions"
+                             ToolTip.Tip="{Binding #RelatedActions.Text}" />
                 </Grid>
               </Grid>
             </Grid>

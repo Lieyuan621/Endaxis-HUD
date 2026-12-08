@@ -50,10 +50,11 @@
     <x:Double x:Key="HudCaptionSize">11</x:Double>
     <Thickness x:Key="HudControlPadding">10,0</Thickness>
 
-    <!-- Paths from EaCloseIcon, EaChevronIcon and EaImportIcon. -->
+    <!-- Paths from EaCloseIcon, EaChevronIcon, EaImportIcon and EaPlusIcon. -->
     <StreamGeometry x:Key="HudCloseIcon">M18 6 6 18M6 6l12 12</StreamGeometry>
     <StreamGeometry x:Key="HudChevronIcon">M9 5l7 7-7 7</StreamGeometry>
     <StreamGeometry x:Key="HudImportIcon">M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3</StreamGeometry>
+    <StreamGeometry x:Key="HudPlusIcon">M12 5v14M5 12h14</StreamGeometry>
 
     <!-- Keep Fluent's keyboard and focus handling for the settings controls. -->
     <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>

@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -27,6 +29,59 @@ public sealed class TestAppBuilder
 
 public sealed class HudWindowTests
 {
+    [AvaloniaFact]
+    public void SavingCustomBindingsUpdatesPracticeCueAndRecordingSnapshot()
+    {
+        var folder = Directory.CreateTempSubdirectory("endaxis-hud-bindings-");
+        var store = new HudDesktopPreferencesStore(Path.Combine(folder.FullName, "preferences.json"));
+        store.Save(new() { RecordingDirectory = folder.FullName });
+        var recording = new BattleRecordingSession((_, receive, _) => new TestRecordingCapture(receive));
+        var window = new HudWindow(new ManualClock(), store, recording);
+        window.Show();
+        try
+        {
+            Assert.True(Find<Button>(window, "SettingsButton").IsVisible);
+            Click(window, "SettingsButton");
+            Click(window, "EditBindingsButton");
+            var dialog = Assert.Single(window.OwnedWindows);
+            var combo = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == "Keyboard-combo-0");
+            combo.RaiseEvent(new(Button.ClickEvent));
+            Press(dialog, Key.R);
+            Click(dialog, "BindingSave");
+            Assert.Empty(window.OwnedWindows);
+            Assert.Equal("R", Assert.Single(store.Load().KeyBindings!).Keyboard);
+
+            using var plan = MakePackage();
+            Assert.True(window.TryLoad(plan));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(Find<Canvas>(window, "CueStrip").GetVisualDescendants().OfType<TextBlock>(),
+                cue => cue.Text == "R");
+            Click(window, "ModeButton");
+            Click(window, "PlayButton");
+            Press(window, Key.D1);
+            Press(window, Key.E);
+            Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
+            Press(window, Key.R);
+            Assert.Equal("已完成", Find<TextBlock>(window, "ActionName").Text);
+
+            Click(window, "RecorderButton");
+            dialog = Assert.Single(window.OwnedWindows);
+            Click(dialog, "RecordingToggle");
+            Click(dialog, "RecordingToggle");
+            var file = Assert.Single(folder.GetFiles("*.record.json"));
+            using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName));
+            Assert.Contains(doc.RootElement.GetProperty("bindings").EnumerateArray(), binding =>
+                binding.GetProperty("action").GetString() == "combo" &&
+                binding.GetProperty("controls")[0].GetProperty("code").GetString() == "KeyR");
+        }
+        finally
+        {
+            window.Close();
+            folder.Delete(recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public void RecorderStartsWithoutAPromptPackageAndSavesWhenTheHudCloses()
     {
@@ -541,8 +596,7 @@ public sealed class HudWindowTests
             var meter = withMeter ? """ ,"skillPoints":{"max":100,"points":[{"timeMs":-500,"value":30}]}""" : "";
             using var plan = MakePackage(resources: $$"""
                 ,"resources":{
-                  "comboWindows":[{"trackId":"op","startMs":-350,"endMs":-50}],
-                  "enemyBuffs":[{"id":"pressure","buffId":"pressure","name":"失衡","startMs":-350,"endMs":-50,"layers":2}]
+                  "comboWindows":[{"trackId":"op","startMs":-350,"endMs":-50}]
                   {{meter}}
                 }
                 """);
@@ -554,7 +608,6 @@ public sealed class HudWindowTests
             var summary = Find<Border>(window, "PlaybackSummary");
             var combo = Find<TextBlock>(window, "ComboAvailability");
             var elapsed = Find<TextBlock>(window, "TimelineStatus");
-            var enemy = window.FindControl<Panel>("EnemyBuffs")!;
 
             void MoveClock(long now)
             {
@@ -566,14 +619,11 @@ public sealed class HudWindowTests
             Click(window, "PlayButton");
             MoveClock(2120);
             Assert.False(combo.IsEffectivelyVisible);
-            Assert.False(enemy.IsEffectivelyVisible);
             var originalTop = strip.Bounds.Top;
             var originalHeight = summary.Bounds.Height;
 
             MoveClock(2250);
             Assert.True(combo.IsEffectivelyVisible);
-            Assert.True(enemy.IsEffectivelyVisible);
-            Assert.Contains(enemy.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "失衡 ×2");
             Assert.Contains("连携可用", combo.Text);
             Assert.Contains("队员甲", combo.Text);
             Assert.Contains("0.2s", combo.Text);
@@ -584,7 +634,6 @@ public sealed class HudWindowTests
 
             MoveClock(2480);
             Assert.False(combo.IsEffectivelyVisible);
-            Assert.False(enemy.IsEffectivelyVisible);
             Assert.Equal(originalHeight, summary.Bounds.Height);
             Assert.Equal(originalTop, strip.Bounds.Top);
         }

@@ -35,17 +35,25 @@ internal sealed class LegacyCueTimeline
     private readonly IReadOnlyList<HudAction> practice;
     private readonly HudAction[][] actionsByTrack;
     private readonly Dictionary<long, HudAction> simultaneousRepresentatives;
+    private readonly Func<HudAction, bool, double> cueWidth;
+    private readonly double keyboardPracticeWidth;
+    private readonly double gamepadPracticeWidth;
     private readonly CuePlacement[] singleRowPlacements;
     private readonly List<(long Time, double Center)> singleRowAnchors = [];
     private (double PixelsPerMs, double Scale, bool Gamepad) singleRowLayout;
 
     public LegacyCueTimeline(IReadOnlyList<HudAction> timed, IReadOnlyList<HudAction> practice,
-        IReadOnlyList<HudTrack>? tracks = null)
+        IReadOnlyList<HudTrack>? tracks = null, Func<HudAction, bool, double>? cueWidth = null)
     {
         var slotById = tracks?.ToDictionary(track => track.Id, track => track.Slot);
         this.timed = slotById is null ? timed : timed.OrderBy(action => action.StartMs)
             .ThenBy(action => slotById.GetValueOrDefault(action.TrackId)).ToArray();
         this.practice = practice;
+        this.cueWidth = cueWidth ?? GetCueWidth;
+        keyboardPracticeWidth = Math.Max(IconSize * 1.65,
+            practice.Select(action => this.cueWidth(action, false) + 4).DefaultIfEmpty().Max());
+        gamepadPracticeWidth = Math.Max(GamepadHoldCueWidth + 4,
+            practice.Select(action => this.cueWidth(action, true) + 4).DefaultIfEmpty().Max());
         singleRowPlacements = new CuePlacement[timed.Count];
         actionsByTrack = tracks?.OrderBy(track => track.Slot)
             .Select(track => timed.Where(action => action.TrackId == track.Id).ToArray())
@@ -78,7 +86,7 @@ internal sealed class LegacyCueTimeline
         var maximum = width + IconSize;
         if (mode == HudPlaybackMode.Practice)
         {
-            var spacing = (gamepadKeycaps ? GamepadHoldCueWidth + 4 : IconSize * 1.65) * cueScale;
+            var spacing = (gamepadKeycaps ? gamepadPracticeWidth : keyboardPracticeWidth) * cueScale;
             var first = Math.Max(0, practiceIndex + (int)Math.Ceiling((minimum - gate) / spacing));
             var after = Math.Min(practice.Count,
                 practiceIndex + (int)Math.Floor((maximum - gate) / spacing) + 1);
@@ -170,7 +178,7 @@ internal sealed class LegacyCueTimeline
         for (var i = 0; i < timed.Count; i++)
         {
             var action = timed[i];
-            var halfWidth = GetCueWidth(action, gamepadKeycaps) * scale / 2;
+            var halfWidth = cueWidth(action, gamepadKeycaps) * scale / 2;
             var center = action.StartMs * pixelsPerMs;
             if (i > 0)
             {

@@ -51,9 +51,7 @@ public sealed class BattleRecordingSessionTests
         var folder = Directory.CreateTempSubdirectory("endaxis-recording-test-");
         try
         {
-            File.WriteAllText(Path.Combine(folder.FullName, "bindings.json"), """
-                {"version":1,"bindings":[{"action":"combo","controls":[{"device":"keyboard","code":"KeyR"}]}]}
-                """);
+            var profile = new HudBindings([new("combo", "R", "RB")]).Recording;
             IReadOnlyDictionary<int, string>? keys = null;
             var recording = new BattleRecordingSession((keyMap, receive, _) =>
             {
@@ -61,7 +59,7 @@ public sealed class BattleRecordingSessionTests
                 return new SampleCapture(receive);
             });
 
-            Assert.True(recording.Start(folder.FullName), recording.Error);
+            Assert.True(recording.Start(folder.FullName, profile), recording.Error);
             Assert.Equal("KeyR", keys!['R']);
             Assert.False(keys.ContainsKey('E'));
             Assert.Empty(folder.GetFiles("*.record.json"));
@@ -78,7 +76,9 @@ public sealed class BattleRecordingSessionTests
             Assert.Equal("battleInputRecording", root.GetProperty("kind").GetString());
             Assert.Equal(1, root.GetProperty("version").GetInt32());
             Assert.Equal(100_000, root.GetProperty("durationUs").GetInt64());
-            Assert.Equal("KeyR", root.GetProperty("bindings")[0].GetProperty("controls")[0].GetProperty("code").GetString());
+            Assert.Contains(root.GetProperty("bindings").EnumerateArray(), binding =>
+                binding.GetProperty("action").GetString() == "combo" &&
+                binding.GetProperty("controls")[0].GetProperty("code").GetString() == "KeyR");
             var samples = root.GetProperty("samples");
             Assert.Equal("lost", samples[0].GetProperty("focus").GetString());
             Assert.Equal("gained", samples[1].GetProperty("focus").GetString());
@@ -102,14 +102,14 @@ public sealed class BattleRecordingSessionTests
                 fail = reportError;
                 return new SampleCapture(receive);
             });
-            Assert.True(recording.Start(folder.FullName), recording.Error);
+            Assert.True(recording.Start(folder.FullName, HudBindings.Default.Recording), recording.Error);
             fail!(new IOException("采集失败"));
             recording.Stop();
             Assert.Contains("采集失败", recording.Error);
             var partial = Assert.Single(folder.GetFiles("*.partial"));
             Assert.Contains(partial.FullName, recording.Error);
             Assert.Empty(folder.GetFiles("*.record.json"));
-            Assert.True(recording.Start(folder.FullName), recording.Error);
+            Assert.True(recording.Start(folder.FullName, HudBindings.Default.Recording), recording.Error);
             recording.Stop();
             Assert.Null(recording.Error);
             Assert.Single(folder.GetFiles("*.record.json"));

@@ -62,6 +62,7 @@ public sealed partial class HudWindow : Window
         controller = new LegacyKeyboard(ApplyInput, clock.TimestampFrequency);
         InitializeComponent();
         InitializeSettings();
+        InitializeBindings();
         InitializeMotion();
         InitializeCountdown();
         InitializeRecording(recording);
@@ -72,7 +73,9 @@ public sealed partial class HudWindow : Window
             if (player?.Snapshot() is { IsPlaying: true } state)
             {
                 if (windowsGameInput is not null)
-                    windowsGameInput.Sample(keyboard, controller, now, useBackgroundKeyboard: !IsActive);
+                    windowsGameInput.Sample(keyboard, controller, now,
+                        useBackgroundKeyboard: !IsActive || !SettingsMotionHost.IsVisible ||
+                        FocusManager?.GetFocusedElement() is not TextBox);
                 else
                     keyboard.Tick(now);
                 if (state.WaitRemainingMs > 0)
@@ -102,7 +105,7 @@ public sealed partial class HudWindow : Window
         CueStrip.PointerCaptureLost += (_, _) =>
         {
             if (windowsGameInput is null)
-                keyboard.Set(LegacyKey.Attack, false, clock.GetTimestamp());
+                ReleaseLocalMouse();
         };
         DragHandle.PointerPressed += (_, e) =>
         {
@@ -143,7 +146,7 @@ public sealed partial class HudWindow : Window
                 this, ToggleClickThrough, TogglePlayback, ResetPlayback, AdjustPlayback, ReloadPackage, ToggleRecording);
             if (windowsOverlay is not null)
             {
-                windowsGameInput = new WindowsGameInput();
+                windowsGameInput = new WindowsGameInput(bindings);
                 toolbar = new HudControlToolbar(this, TogglePlayback, AdjustPlayback, ResetPlayback,
                     ToggleClickThrough, Close, ToggleSettingsPanel);
             }
@@ -222,7 +225,7 @@ public sealed partial class HudWindow : Window
 
     private async Task OpenPackage()
     {
-        if (IsRecording)
+        if (IsRecording || bindingWindow is not null)
             return;
         OpenButton.IsEnabled = false;
         DisarmCountdown();
@@ -261,7 +264,7 @@ public sealed partial class HudWindow : Window
 
     private void ExecutePlayback(Action<HudPlayer> command)
     {
-        if (IsRecording || countdownPicker is not null || player is not { } current)
+        if (IsRecording || countdownPicker is not null || bindingWindow is not null || player is not { } current)
             return;
         DisarmCountdown();
         notice = null;
@@ -301,7 +304,7 @@ public sealed partial class HudWindow : Window
 
     private void ReloadPackage()
     {
-        if (IsRecording || countdownPicker is not null || packagePath is not { } path)
+        if (IsRecording || countdownPicker is not null || bindingWindow is not null || packagePath is not { } path)
             return;
         DisarmCountdown();
         LoadPath(path);
@@ -353,41 +356,51 @@ public sealed partial class HudWindow : Window
                 ClearKeyboardInputs();
             return;
         }
-        var key = e.Key switch
-        {
-            >= Key.D1 and <= Key.D4 => LegacyKey.Skill1 + (e.Key - Key.D1),
-            >= Key.F1 and <= Key.F4 => LegacyKey.Switch1 + (e.Key - Key.F1),
-            Key.E => LegacyKey.Combo,
-            _ => (LegacyKey?)null,
-        };
-        if (key is null || player?.Snapshot() is not { IsPlaying: true, WaitRemainingMs: 0 })
-            return;
-        var altDigit = pressed && key <= LegacyKey.Skill4 && e.KeyModifiers == KeyModifiers.Alt;
-        if (pressed && e.KeyModifiers != KeyModifiers.None && !altDigit)
+        var key = VirtualKey(e);
+        if (player?.Snapshot() is not { IsPlaying: true, WaitRemainingMs: 0 } || !IsMappedKey(key))
             return;
 
         e.Handled = true;
-        keyboard.Set(key.Value, pressed, clock.GetTimestamp(), directUltimate: altDigit);
-        RenderPlayback();
+        if (windowsGameInput is null)
+            UpdateLocalControl(key, pressed, e.KeyModifiers);
     }
 
     private void OnAttackPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (windowsGameInput is not null || player?.Snapshot() is not { IsPlaying: true, WaitRemainingMs: 0 } ||
-            !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (windowsGameInput is not null || player?.Snapshot() is not { IsPlaying: true, WaitRemainingMs: 0 })
+            return;
+        var key = e.GetCurrentPoint(this).Properties.PointerUpdateKind switch
+        {
+            PointerUpdateKind.LeftButtonPressed => 1,
+            PointerUpdateKind.MiddleButtonPressed => 4,
+            PointerUpdateKind.RightButtonPressed => 2,
+            PointerUpdateKind.XButton1Pressed => 5,
+            PointerUpdateKind.XButton2Pressed => 6,
+            _ => 0,
+        };
+        if (!IsMappedKey(key))
             return;
         e.Pointer.Capture(CueStrip);
-        keyboard.Set(LegacyKey.Attack, true, clock.GetTimestamp());
-        RenderPlayback();
+        UpdateLocalControl(key, pressed: true, e.KeyModifiers);
     }
 
     private void OnAttackReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (windowsGameInput is not null || e.InitialPressMouseButton != MouseButton.Left)
+        if (windowsGameInput is not null)
             return;
-        keyboard.Set(LegacyKey.Attack, false, clock.GetTimestamp());
-        e.Pointer.Capture(null);
-        RenderPlayback();
+        var key = e.InitialPressMouseButton switch
+        {
+            MouseButton.Left => 1,
+            MouseButton.Middle => 4,
+            MouseButton.Right => 2,
+            MouseButton.XButton1 => 5,
+            MouseButton.XButton2 => 6,
+            _ => 0,
+        };
+        if (IsMappedKey(key))
+            UpdateLocalControl(key, pressed: false, e.KeyModifiers);
+        if ((localKeys & localMouseMask) == 0 && e.Pointer.Captured == CueStrip)
+            e.Pointer.Capture(null);
     }
 
     private void ApplyInput(LegacyHudInput input)
@@ -401,7 +414,7 @@ public sealed partial class HudWindow : Window
 
     private void ClearKeyboardInputs()
     {
-        keyboard.ResetKeys();
+        ResetLocalControls();
         windowsGameInput?.ResetKeyboard();
     }
 
@@ -418,6 +431,7 @@ public sealed partial class HudWindow : Window
     private void ClearHeldInputs()
     {
         keyboard.Reset();
+        ResetLocalControls();
         controller.Reset();
         windowsGameInput?.Reset();
         player?.SetAttackHeld(false);
@@ -443,7 +457,7 @@ public sealed partial class HudWindow : Window
         var visible = preferences.ShowBasic ? current.TimedSequence : current.TimedSequence
             .Where(action => action.HeavyAttack || action.Type is "battleSkill" or "comboSkill" or "ultimate" or "switch")
             .ToArray();
-        cueTimeline = new LegacyCueTimeline(visible, current.PracticeSequence, current.Plan.Tracks);
+        cueTimeline = new LegacyCueTimeline(visible, current.PracticeSequence, current.Plan.Tracks, OperationCueWidth);
         BuildTimedCosts(visible);
     }
 
@@ -536,13 +550,14 @@ public sealed partial class HudWindow : Window
         ModeButton.Content = mode == HudPlaybackMode.Timed ? "定时播放" : "按键练习";
         ModeButton.Classes.Set("hud-selected", mode == HudPlaybackMode.Practice);
         CueLayout.IsEnabled = mode == HudPlaybackMode.Timed;
-        var canPlay = player is not null && !IsRecording;
+        var canPlay = player is not null && !IsRecording && bindingWindow is null;
+        EditBindingsButton.IsEnabled = !IsRecording;
         PlayButton.IsEnabled = ResetButton.IsEnabled = ModeButton.IsEnabled = canPlay;
         BackButton.IsEnabled = ForwardButton.IsEnabled = canPlay;
         LockButton.IsEnabled = windowsOverlay is not null;
         toolbar?.UpdatePlayback(canPlay, snapshot?.IsPlaying == true);
         Feedback.Text = notice ?? (mode == HudPlaybackMode.Practice && !hasStarted
-            ? "1–4 战技／长按或 Alt+数字终结  ·  E 连携  ·  F1–F4 切人  ·  鼠标左键普攻"
+            ? "按当前提示推进练习。长按战技键可触发终结技。"
             : null);
         Feedback.IsVisible = !string.IsNullOrEmpty(Feedback.Text);
         UpdateCountdownControls(snapshot);
@@ -678,23 +693,26 @@ public sealed partial class HudWindow : Window
         return string.IsNullOrEmpty(label) || label == action.Name ? action.Name : $"{label}  {action.Name}";
     }
 
-    private string? OperationKeyLabel(HudAction action)
+    private string? OperationKeyLabel(HudAction action) => OperationKeyLabel(action, preferences.LabelIndex == 1);
+
+    private string? OperationKeyLabel(HudAction action, bool gamepad)
     {
-        // Match Endaxis's timelineOperationKeycapLabel. HUD slots start at one.
-        var gamepad = preferences.LabelIndex == 1;
         if (action.Type == "comboSkill")
-            return gamepad ? "RB" : "E";
+            return bindings.PrimaryLabel("combo", gamepad);
+        if (action.Type == "basicAttack")
+        {
+            var attack = bindings.PrimaryLabel("attack", gamepad);
+            return attack == HudBindings.Default.PrimaryLabel("attack", gamepad) ? null : attack;
+        }
         if (FindTrack(action) is not { Slot: >= 1 and <= 4 } track)
             return null;
 
         var slot = track.Slot;
-        var button = "XYBA"[slot - 1];
-        var direction = "←↑→↓"[slot - 1];
         return action.Type switch
         {
-            "battleSkill" => gamepad ? $"LB+{button}" : slot.ToString(),
-            "ultimate" => gamepad ? $"LB+{button} (Hold)" : $"{slot} (Hold)",
-            "switch" => gamepad ? $"LB+{direction}" : $"F{slot}",
+            "battleSkill" => bindings.PrimaryLabel($"slotSkill{slot}", gamepad),
+            "ultimate" => bindings.UltimateLabel(slot, gamepad),
+            "switch" => bindings.PrimaryLabel($"switch{slot}", gamepad),
             _ => null,
         };
     }

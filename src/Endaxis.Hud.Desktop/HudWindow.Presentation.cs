@@ -47,8 +47,6 @@ public sealed partial class HudWindow
     private readonly Dictionary<string, ResourceMeter> energyViews = new(StringComparer.Ordinal);
     private ResourceMeter? skillPointView;
     private Dictionary<long, double?> timedCosts = [];
-    private string? buffDisplayKey;
-    private long? buffSampleTime;
 
     private void RenderCueConnections(CueFrame frame, double opacity)
     {
@@ -180,7 +178,7 @@ public sealed partial class HudWindow
         var offset = new TranslateTransform();
         var root = new StackPanel
         {
-            IsHitTestVisible = false, Width = LegacyCueTimeline.GetCueWidth(action, preferences.LabelIndex == 1),
+            IsHitTestVisible = false, Width = OperationCueWidth(action, preferences.LabelIndex == 1),
             Spacing = 1,
             RenderTransformOrigin = RelativePoint.TopLeft,
             RenderTransform = new TransformGroup { Children = { scale, offset } },
@@ -358,76 +356,17 @@ public sealed partial class HudWindow
                     comboTrack = track;
             }
         }
-        RenderEnemyBuffs(resources.EnemyBuffs ?? [], time);
         ComboAvailability.Text = comboWindow is null ? null
             : $"连携可用  ·  {(comboWindow.EndMs - time) / 1000.0:0.0}s  ·  {comboTrack?.Name}";
         ComboAvailability.IsVisible = comboWindow is not null;
         ResourcesPanel.IsVisible = ResourceMeters.Children.Count > 0;
     }
 
-    private void RenderEnemyBuffs(IReadOnlyList<HudEnemyBuff> buffs, long time)
-    {
-        if (buffs.Count == 0)
-            return;
-        // The editor publishes 30 fps phases. Sample their nearest simulated frame.
-        var frame = Math.Floor(time * 30 / 1000.0 + 0.5);
-        time = (long)Math.Floor(frame * 1000 / 30 + 0.5);
-        if (time == buffSampleTime)
-            return;
-        buffSampleTime = time;
-        var active = buffs.Where(buff => IsBuffPhaseVisible(buff, time))
-            .GroupBy(buff => buff.BuffId, StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => group.OrderByDescending(buff => buff.EndMs > time)
-                .ThenByDescending(buff => buff.StartMs).ThenByDescending(buff => buff.StartSequence).First())
-            .ToArray();
-        var key = string.Join('|', active.Select(buff => buff.Id));
-        if (key == buffDisplayKey)
-            return;
-        buffDisplayKey = key;
-        EnemyBuffs.Children.Clear();
-        ToolTip.SetTip(EnemyBuffs, active.Length == 0 ? null : string.Join(" · ", active.Select(BuffLabel)));
-        EnemyBuffs.IsVisible = active.Length > 0;
-        if (active.Length == 0)
-            return;
-        EnemyBuffs.Children.Add(new TextBlock
-        {
-            Text = "敌方状态", Classes = { "hud-caption", "hud-muted" },
-        });
-        static string BuffLabel(HudEnemyBuff buff)
-        {
-            var badge = buff.DisplayCount ?? (buff.MaxStackCount == 1 && buff.Layers <= 1 ? null : buff.Layers);
-            return badge is { } n ? $"{buff.Name} ×{n}" : buff.Name;
-        }
-        foreach (var buff in active.Take(8))
-        {
-            var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-            if (buff.Icon is { } path && GetIcon(path) is { } graphic)
-                chip.Children.Add(new Image { Width = 14, Height = 14, Source = graphic });
-            chip.Children.Add(new TextBlock
-                { Text = BuffLabel(buff), Classes = { "hud-caption" } });
-            EnemyBuffs.Children.Add(chip);
-        }
-        if (active.Length > 8)
-            EnemyBuffs.Children.Add(new TextBlock
-                { Text = $"+{active.Length - 8}", Classes = { "hud-caption" } });
-    }
-
-    internal static bool IsBuffPhaseVisible(HudEnemyBuff buff, long time) =>
-        buff.StartMs < buff.EndMs && buff.StartMs <= time &&
-        (time < buff.EndMs || (time == buff.EndMs && buff.EndReason is not
-            ("enabledChanged" or "stackChanged" or "modifierChanged" or "reapplied" or "targetChanged")));
-
     private void ClearResourceViews()
     {
         ResourceMeters.Children.Clear();
         SkillPointStatus.IsVisible = false;
-        EnemyBuffs.Children.Clear();
-        ToolTip.SetTip(EnemyBuffs, null);
-        EnemyBuffs.IsVisible = false;
         skillPointView = null;
         energyViews.Clear();
-        buffDisplayKey = null;
-        buffSampleTime = null;
     }
 }

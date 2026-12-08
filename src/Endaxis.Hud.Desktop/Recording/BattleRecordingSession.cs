@@ -25,7 +25,7 @@ internal sealed class BattleRecordingSession(
     public string? LastSavedPath { get; private set; }
     public string? Error { get; private set; }
 
-    public bool Start(string directory)
+    public bool Start(string directory, CompiledBindings profile)
     {
         if (IsRecording)
             return false;
@@ -34,7 +34,6 @@ internal sealed class BattleRecordingSession(
         LastSavedPath = null;
         try
         {
-            var profile = Bindings.Load(Path.Combine(directory, "bindings.json"));
             file = new RecordingFile(directory, profile.Bindings);
             capture = createCapture(profile.KeyMap, Receive, OnFault);
             capture.Start();

@@ -54,7 +54,7 @@ public sealed partial class HudWindow
     }
 
     private bool CanArmCountdown(HudPlaybackSnapshot? state) =>
-        windowsOverlay is not null && !IsRecording && countdownPicker is null && OpenButton.IsEnabled &&
+        windowsOverlay is not null && !IsRecording && bindingWindow is null && countdownPicker is null && OpenButton.IsEnabled &&
         state is { Mode: HudPlaybackMode.Timed, IsPlaying: false } && player?.Plan.Actions.Count > 0;
 
     private void UpdateCountdownControls(HudPlaybackSnapshot? state)

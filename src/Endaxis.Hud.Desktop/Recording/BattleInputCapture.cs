@@ -15,11 +15,6 @@ internal sealed class BattleInputCapture(Window window, IReadOnlyDictionary<int,
     private const uint RidevInputSink = 0x100;
     private const uint RidevRemove = 0x1;
     private static readonly int[] MouseKeys = [1, 2, 4, 5, 6];
-    private static readonly string?[] PadButtons =
-    [
-        "DpadUp", "DpadDown", "DpadLeft", "DpadRight", "Start", "Back", "LeftStick", "RightStick",
-        "LeftShoulder", "RightShoulder", null, null, "A", "B", "X", "Y"
-    ];
     private static readonly string[] PadIds = ["pad1", "pad2", "pad3", "pad4"];
     private readonly Pad?[] previousPads = new Pad?[PadIds.Length];
     private readonly HashSet<int> down = [];
@@ -319,8 +314,8 @@ internal sealed class BattleInputCapture(Window window, IReadOnlyDictionary<int,
         if (!previous.HasValue) connected.Add(id);
         var last = previous.GetValueOrDefault();
         int changedButtons = last.Buttons ^ next.Buttons;
-        for (int i = 0; i < PadButtons.Length; i++)
-            if ((changedButtons & (1 << i)) != 0 && PadButtons[i] is {} code)
+        for (int i = 0; i < 16; i++)
+            if ((changedButtons & (1 << i)) != 0 && Bindings.GamepadButtonCodes[i] is {} code)
                 changes.Add(new(id, code, (next.Buttons >> i) & 1));
         if (next.LT != last.LT) changes.Add(new(id, "LeftTrigger", next.LT / 255.0));
         if (next.RT != last.RT) changes.Add(new(id, "RightTrigger", next.RT / 255.0));

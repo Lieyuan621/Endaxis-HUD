@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Endaxis.Hud.Desktop.BindingWindow"
+        Title="自定义键位" Width="640" SizeToContent="Height" WindowDecorations="None"
+        CanResize="False" CanMinimize="False" CanMaximize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource HudPanelBrush}">
+  <Border Classes="hud-frame">
+    <StackPanel>
+      <Grid x:Name="BindingTitleBar" ColumnDefinitions="*,Auto" Background="Transparent">
+        <TextBlock x:Name="BindingTitle" Text="自定义键位" Classes="hud-heading"
+                   Margin="12,0" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="BindingClose" Classes="hud-icon-button hud-ghost"
+                Margin="0,3,4,3" AutomationProperties.Name="关闭" ToolTip.Tip="关闭">
+          <Path Classes="hud-icon" Data="{DynamicResource HudCloseIcon}" />
+        </Button>
+      </Grid>
+      <Border Classes="hud-section" Padding="12">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="hud-caption hud-muted" TextWrapping="Wrap"
+                     Text="点击键位后直接按键。点加号添加绑定，提示优先显示第一组。" />
+          <ScrollViewer MaxHeight="455" HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="BindingRows" ColumnDefinitions="131,1,*,1,*" RowDefinitions="Auto" ColumnSpacing="5" RowSpacing="6"
+                  Margin="0,0,8,0">
+              <TextBlock Classes="hud-heading" Text="操作" />
+              <Border x:Name="KeyboardColumnDivider" Grid.Column="1"
+                      Background="{DynamicResource HudDividerBrush}" IsHitTestVisible="False" />
+              <TextBlock Grid.Column="2" Classes="hud-heading" Text="键鼠" />
+              <Border x:Name="GamepadColumnDivider" Grid.Column="3"
+                      Background="{DynamicResource HudDividerBrush}" IsHitTestVisible="False" />
+              <TextBlock Grid.Column="4" Classes="hud-heading" Text="手柄" />
+            </Grid>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+      <Grid x:Name="BindingCapturePanel" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8"
+            Margin="12,8" IsVisible="False">
+        <Border x:Name="BindingCaptureArea" Focusable="True" Padding="10,6"
+                Background="{DynamicResource HudButtonBrush}"
+                BorderBrush="{DynamicResource HudPrimaryBorderBrush}" BorderThickness="1">
+          <StackPanel Spacing="2">
+            <TextBlock x:Name="BindingCaptureTitle" Classes="hud-heading" />
+            <TextBlock x:Name="BindingCaptureHint" Classes="hud-caption" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Button Grid.Column="1" x:Name="BindingClear" Content="清除这组" VerticalAlignment="Center" />
+        <Button Grid.Column="2" x:Name="BindingCancel" Content="取消录入" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock x:Name="BindingError" Classes="hud-danger-text" Margin="12,6"
+                 TextWrapping="Wrap" IsVisible="False" />
+      <Border Classes="hud-section" Padding="12,8">
+        <DockPanel LastChildFill="False">
+          <Button x:Name="BindingReset" DockPanel.Dock="Left" Content="恢复默认" />
+          <Button x:Name="BindingSave" DockPanel.Dock="Right" Content="保存键位" Classes="hud-primary" />
+        </DockPanel>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

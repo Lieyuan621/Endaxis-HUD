@@ -1,27 +1,25 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
+using Endaxis.Hud.Desktop.Recording;
 
 namespace Endaxis.Hud.Desktop;
 
-internal readonly record struct WindowsControlState(int Keys, uint? ControllerSlot, ushort Buttons);
+internal readonly record struct WindowsControlState(UInt128 Keys, uint? ControllerSlot, ushort Buttons,
+    byte LeftTrigger = 0, byte RightTrigger = 0);
 
-// Reads only the game's mapped controls while playback is running. It neither synthesizes input nor installs a hook.
-internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe = null)
+// Polls the configured controls on a worker while playback is running.
+internal sealed partial class WindowsGameInput(HudBindings? bindings = null, Func<WindowsControlState>? probe = null)
 {
-    private const ushort LeftShoulder = 0x100;
-    private const ushort RightShoulder = 0x200;
-    private const ushort X = 0x4000;
     private const int Attack = 1 << (int)LegacyKey.Attack;
-    private const int SkillKeyMask = (1 << ((int)LegacyKey.Skill4 + 1)) - 1;
-    internal const int AltModifier = 1 << ((int)LegacyKey.Attack + 1);
-    internal const int AltWithOtherModifiers = AltModifier << 1;
-    private static readonly ushort[] Skills = [X, 0x8000, 0x2000, 0x1000];
-    private static readonly ushort[] Switches = [4, 1, 8, 2];
-    private static readonly int[] VirtualKeys = [0x31, 0x32, 0x33, 0x34, 0x70, 0x71, 0x72, 0x73, 0x45, 0x01];
-    private readonly Func<WindowsControlState> readState = probe ?? ReadState;
+    private readonly ChordTracker keyboardChords = new((bindings ?? HudBindings.Default).Keyboard);
+    private readonly ChordTracker controllerChords = new((bindings ?? HudBindings.Default).Gamepad);
+    private readonly (int VirtualKey, UInt128 Bit)[] polledControls = (bindings ?? HudBindings.Default).PolledControls;
     private InputCapture? capture;
-    private int? previousKeyboard;
-    private int? previousController;
+    private int previousKeyboard;
+    private int previousController;
+    private bool keyboardHasBaseline;
     private uint? controllerSlot;
+    private uint controllerControls;
     private bool? previousAttack;
     private long keyboardBaselineSince = long.MinValue;
 
@@ -30,7 +28,7 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
         if (capture is not null)
             return;
         ClearBaselines();
-        capture = new InputCapture(clock, readState);
+        capture = new InputCapture(clock, probe ?? ReadState);
     }
 
     public void Stop()
@@ -43,8 +41,7 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
     {
         if (capture is not { } input)
         {
-            var state = readState();
-            ApplySample(state.Keys, state.ControllerSlot, state.Buttons, keyboard, controller, now, useBackgroundKeyboard);
+            ApplySample(probe?.Invoke() ?? ReadState(), keyboard, controller, now, useBackgroundKeyboard);
             return;
         }
 
@@ -52,13 +49,12 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
         {
             if (overflow)
             {
-                // A stalled consumer may lose history. Release any tracked attack and establish a fresh baseline.
+                // Release held input after a gap and use the next sample as the new baseline.
                 keyboard.Reset(sample.Timestamp);
                 controller.ResetKeys();
                 ClearBaselines();
             }
-            var state = sample.State;
-            ApplySample(state.Keys, state.ControllerSlot, state.Buttons, keyboard, controller, sample.Timestamp,
+            ApplySample(sample.State, keyboard, controller, sample.Timestamp,
                 useBackgroundKeyboard && sample.Timestamp >= keyboardBaselineSince);
             if (!ReferenceEquals(capture, input))
                 return;
@@ -68,82 +64,86 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
         controller.Tick(now);
     }
 
-    private static WindowsControlState ReadState()
+    private WindowsControlState ReadState()
     {
-        var keys = 0;
-        for (var i = 0; i < VirtualKeys.Length; i++)
-            if (IsKeyDown(VirtualKeys[i]))
-                keys |= 1 << i;
+        var keys = UInt128.Zero;
+        foreach (var (key, bit) in polledControls)
+            if ((GetAsyncKeyState(key) & 0x8000) != 0)
+                keys |= bit;
 
-        if ((keys & SkillKeyMask) != 0 && IsKeyDown(0x12)) // VK_MENU (Alt)
-        {
-            keys |= AltModifier;
-            if (IsKeyDown(0x10) || IsKeyDown(0x11) || IsKeyDown(0x5B) || IsKeyDown(0x5C))
-                keys |= AltWithOtherModifiers;
-        }
-
-        for (uint slot = 0; slot < 4; slot++)
-        {
-            if (XInputGetState(slot, out var state) == 0)
-                return new(keys, slot, state.Buttons);
-        }
-        return new(keys, null, 0);
+        return ReadController() with { Keys = keys };
     }
 
-    private static bool IsKeyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+    internal static WindowsControlState ReadController()
+    {
+        for (uint slot = 0; slot < 4; slot++)
+            if (XInputGetState(slot, out var state) == 0)
+                return new(0, slot, state.Buttons, state.LeftTrigger, state.RightTrigger);
+        return default;
+    }
 
-    internal void ApplySample(int keys, uint? slot, ushort buttons,
+    internal void ApplySample(WindowsControlState state,
         LegacyKeyboard keyboard, LegacyKeyboard controller, long now, bool useBackgroundKeyboard)
     {
-        var attacking = ((keys | DecodeController(buttons)) & Attack) != 0;
+        var nextKeyboard = 0;
+        if (!keyboardHasBaseline || !useBackgroundKeyboard)
+        {
+            keyboard.ResetKeys();
+            keyboardChords.Reset(state.Keys);
+            keyboardHasBaseline = true;
+        }
+        else
+        {
+            nextKeyboard = keyboardChords.Update(state.Keys);
+        }
+
+        var sameController = controllerSlot == state.ControllerSlot;
+        controllerControls = PadControls(state, sameController ? controllerControls : 0);
+        var nextController = 0;
+        if (!sameController)
+        {
+            controller.ResetKeys();
+            controllerChords.Reset(controllerControls);
+        }
+        else
+        {
+            nextController = controllerChords.Update(controllerControls);
+        }
+        controllerSlot = state.ControllerSlot;
+
+        var attacking = ((nextKeyboard | nextController) & Attack) != 0;
         var wasAttacking = previousAttack;
         previousAttack = attacking;
-        // Mouse and controller X are one logical button. Resolve its edge before skill, combo or switch edges.
+        // Resolve the shared attack edge before any other action in the sample.
         if (wasAttacking.HasValue && wasAttacking != attacking)
             keyboard.Set(LegacyKey.Attack, attacking, now);
 
         keyboard.Tick(now);
-        if (controllerSlot == slot)
-            controller.Tick(now);
+        controller.Tick(now);
         if (useBackgroundKeyboard)
-            ApplyChanges(previousKeyboard, keys, keyboard, now);
-        previousKeyboard = keys;
-        SetControllerState(slot, buttons, controller, now);
+            ApplyChanges(previousKeyboard & ~Attack, nextKeyboard & ~Attack, keyboard, now);
+        if (sameController)
+            ApplyChanges(previousController & ~Attack, nextController & ~Attack, controller, now);
+        previousKeyboard = nextKeyboard;
+        previousController = nextController;
     }
 
-    internal void SetControllerState(uint? slot, ushort buttons, LegacyKeyboard decoder, long now)
+    internal static void ApplyChanges(int previous, int next, LegacyKeyboard decoder, long now)
     {
-        var next = DecodeController(buttons);
-        if (controllerSlot != slot)
-            decoder.ResetKeys();
-        else
-            ApplyChanges(previousController, next, decoder, now);
-        controllerSlot = slot;
-        previousController = next;
-    }
-
-    private static void ApplyChanges(int? previous, int next, LegacyKeyboard decoder, long now)
-    {
-        if (previous is not { } last)
-            return;
-        var changed = next ^ last;
-        for (var i = 0; i < (int)LegacyKey.Attack; i++)
+        var changed = next ^ previous;
+        while (changed != 0)
         {
-            var bit = 1 << i;
-            if ((changed & bit) == 0)
-                continue;
-
-            var key = (LegacyKey)i;
-            var pressed = (next & bit) != 0;
-            var altDigit = pressed && key <= LegacyKey.Skill4 && (next & AltModifier) != 0;
-            if (!altDigit || (next & AltWithOtherModifiers) == 0)
-                decoder.Set(key, pressed, now, directUltimate: altDigit);
+            var index = BitOperations.TrailingZeroCount((uint)changed);
+            var bit = 1 << index;
+            decoder.Set((LegacyKey)index, (next & bit) != 0, now);
+            changed &= ~bit;
         }
     }
 
     public void ResetKeyboard()
     {
         keyboardBaselineSince = capture?.Clock.GetTimestamp() ?? long.MinValue;
+        keyboardHasBaseline = false;
     }
 
     public void Reset()
@@ -155,26 +155,29 @@ internal sealed partial class WindowsGameInput(Func<WindowsControlState>? probe 
 
     private void ClearBaselines()
     {
-        previousKeyboard = null;
-        previousController = null;
+        previousKeyboard = 0;
+        previousController = 0;
+        keyboardHasBaseline = false;
+        keyboardChords.Reset(0);
+        controllerChords.Reset(0);
         controllerSlot = null;
+        controllerControls = 0;
         previousAttack = null;
     }
 
-    internal static int DecodeController(ushort buttons)
+    internal static uint PadControls(WindowsControlState state, uint previous)
     {
-        var mapped = (buttons & RightShoulder) != 0 ? 1 << (int)LegacyKey.Combo : 0;
-        if ((buttons & LeftShoulder) == 0)
-            return mapped | ((buttons & X) != 0 ? Attack : 0);
+        if (state.ControllerSlot is null)
+            return 0;
 
-        for (var slot = 0; slot < Skills.Length; slot++)
-        {
-            if ((buttons & Skills[slot]) != 0)
-                mapped |= 1 << ((int)LegacyKey.Skill1 + slot);
-            if ((buttons & Switches[slot]) != 0)
-                mapped |= 1 << ((int)LegacyKey.Switch1 + slot);
-        }
-        return mapped;
+        const uint left = 1u << 16, right = 1u << 17;
+        var controls = (uint)state.Buttons;
+        if (IsDown(state.LeftTrigger, left)) controls |= left;
+        if (IsDown(state.RightTrigger, right)) controls |= right;
+        return controls;
+
+        bool IsDown(byte value, uint bit) => value / 255d >= Bindings.TriggerPressPoint ||
+            ((previous & bit) != 0 && value / 255d > Bindings.TriggerReleasePoint);
     }
 
     private readonly record struct CapturedInput(WindowsControlState State, long Timestamp);
