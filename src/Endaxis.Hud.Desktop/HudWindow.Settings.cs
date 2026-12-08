@@ -28,6 +28,8 @@ public sealed partial class HudWindow
         CompactInput.IsChecked = preferences.CompactMode;
         CueLayout.SelectedIndex = preferences.LayoutIndex;
         CueLabels.SelectedIndex = preferences.LabelIndex;
+        HudWidthModes.SelectedIndex = preferences.UseCenteredWidth ? 1 : 0;
+        PlaybackModes.SelectedIndex = (int)preferences.Mode;
 
         foreach (var field in new[] { AheadInput, DelayInput, ToleranceInput, OpacityInput })
             field.ValueChanged += (_, _) => UpdateSettings();
@@ -35,6 +37,7 @@ public sealed partial class HudWindow
             check.IsCheckedChanged += (_, _) => UpdateSettings();
         CueLabels.SelectionChanged += (_, _) => UpdateSettings();
         CueLayout.SelectionChanged += (_, _) => UpdateSettings();
+        HudWidthModes.SelectionChanged += (_, _) => UpdateSettings();
         InitializeCueHeight();
         SettingsButton.Click += (_, _) => ToggleSettingsPanel();
         placementTimer.Tick += (_, _) =>
@@ -72,6 +75,7 @@ public sealed partial class HudWindow
             CompactMode = CompactInput.IsChecked == true,
             LayoutIndex = Math.Max(0, CueLayout.SelectedIndex),
             LabelIndex = Math.Max(0, CueLabels.SelectedIndex),
+            UseCenteredWidth = HudWidthModes.SelectedIndex == 1,
         }).Normalize();
         if (preferences == previous)
             return;
@@ -86,6 +90,8 @@ public sealed partial class HudWindow
         }
         if (previous.LabelIndex != preferences.LabelIndex)
             ClearCueViews();
+        if (previous.UseCenteredWidth != preferences.UseCenteredWidth)
+            FitPlaybackToScreen();
         ApplyPresentationSettings();
         settingsStore?.Save(preferences);
         RenderPlayback();
@@ -115,7 +121,7 @@ public sealed partial class HudWindow
 
     private void PlaceToolbar(double width)
     {
-        var stacked = PlaybackControls.IsVisible && width < (RecorderButton.IsVisible ? 840 : 760);
+        var stacked = PlaybackControls.IsVisible && width < (RecorderButton.IsVisible ? 900 : 820);
         Grid.SetColumnSpan(HeaderControls, stacked ? 3 : 1);
         Grid.SetRow(HeaderCommands, stacked ? 1 : 0);
         Grid.SetColumnSpan(HeaderCommands, stacked ? 2 : 1);
@@ -151,13 +157,14 @@ public sealed partial class HudWindow
     {
         var saved = CueStrip.IsVisible ? null : preferences.WindowPosition;
         LauncherPrompt.IsVisible = false;
-        PlaybackControls.IsVisible = ModeButton.IsVisible = WindowControls.IsVisible = true;
+        PlaybackControls.IsVisible = PlaybackModes.IsVisible = WindowControls.IsVisible = true;
         Feedback.TextWrapping = CountdownIndicator.TextWrapping = TextWrapping.NoWrap;
         CueStrip.IsVisible = true;
         Classes.Add("hud-playback");
         HudContent.Margin = new Thickness(0);
         HudContent.Spacing = 0;
         OpenButton.Classes.Remove("hud-primary");
+        OpenButton.Classes.Add("hud-quiet");
         FitPlaybackToScreen(saved is null ? null : new PixelPoint(saved.X, saved.Y));
         ApplyPresentationSettings();
     }
@@ -178,12 +185,15 @@ public sealed partial class HudWindow
         playbackWorkAreaHeight = workAreaHeight;
         var height = PixelSize.FromSize(ClientSize, screen.Scaling).Height;
         var top = Math.Clamp(saved?.Y ?? Position.Y, workArea.Y, Math.Max(workArea.Y, workArea.Bottom - height));
-        var position = new PixelPoint(screen.Bounds.X, top);
+        var screenBounds = screen.Bounds;
+        var widthPixels = preferences.UseCenteredWidth ? (int)Math.Round(screenBounds.Width * 0.8) : screenBounds.Width;
+        var left = screenBounds.X + (screenBounds.Width - widthPixels) / 2;
+        var position = new PixelPoint(left, top);
         WindowStartupLocation = WindowStartupLocation.Manual;
         if (Position != position)
             Position = position;
 
-        var width = screen.Bounds.Width / screen.Scaling;
+        var width = widthPixels / screen.Scaling;
         if (MinWidth != width)
             MinWidth = width;
         if (Width != width)
@@ -196,7 +206,7 @@ public sealed partial class HudWindow
         if (!CueStrip.IsVisible || !IsVisible || cueResize is not null)
             return;
 
-        // Let native title-bar dragging finish before snapping to the current screen edges.
+        // Let dragging finish before placing the HUD on the current screen.
         placementTimer.Stop();
         placementTimer.Start();
     }

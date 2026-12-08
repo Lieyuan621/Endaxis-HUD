@@ -17,20 +17,23 @@ public sealed class LegacyHudRulesTests
             tracker.Update(0x301));
     }
 
-    [Fact]
-    public void SingleRowDisplaysMoreThanFourActionsAtTheSameTime()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    public void SingleRowDisplaysMoreThanFourActionsWithEdgeToEdgeConnections(double scale)
     {
         var actions = Enumerable.Range(0, 8).Select(i =>
             new HudAction($"cue:{i}", "a", "battleSkill", "战技", 1000, 1000)).ToArray();
-        var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 700);
+        var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 900, cueScale: scale);
         Assert.Equal(actions.Length, frame.NextGroupCount);
         Assert.Equal(actions.Select(cue => cue.Id), frame.Cues.Select(cue => cue.Action.Id));
         Assert.Equal(actions.Length - 1, frame.Connections.Count);
+        var radius = LegacyCueTimeline.IconSize * scale / 2;
         foreach (var (edge, (left, right)) in frame.Connections.Zip(frame.Cues.Zip(frame.Cues.Skip(1))))
         {
-            Assert.Equal(left.CenterX, edge.Left);
-            Assert.Equal(right.CenterX, edge.Right);
-            Assert.True(edge.Right - edge.Left >= 68);
+            Assert.Equal(left.CenterX + radius, edge.Left, 8);
+            Assert.Equal(right.CenterX - radius, edge.Right, 8);
+            Assert.True(edge.Right > edge.Left);
         }
     }
 

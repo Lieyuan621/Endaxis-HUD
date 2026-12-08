@@ -226,6 +226,7 @@ internal sealed class LegacyCueTimeline
     private void AppendSingleRowCues(CueFrame frame, long time, long? nextTime, double width, double scrollPosition)
     {
         var offset = frame.GateX - scrollPosition;
+        var iconRadius = IconSize * frame.Scale / 2;
         var first = 0;
         var last = singleRowPlacements.Length;
         while (first < last)
@@ -248,7 +249,7 @@ internal sealed class LegacyCueTimeline
             var action = timed[i];
             frame.Cues.Add(new(action, center, action.StartMs < time, IsUpcoming: action.StartMs == nextTime));
             if (i > first && action.StartMs - timed[i - 1].StartMs <= CloseActionMilliseconds)
-                frame.Connections.Add(new(offset + singleRowPlacements[i - 1].Center, center));
+                frame.Connections.Add(new(offset + singleRowPlacements[i - 1].Center + iconRadius, center - iconRadius));
         }
     }
 

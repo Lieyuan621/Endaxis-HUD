@@ -120,17 +120,7 @@ public sealed partial class HudWindow : Window
         ForwardButton.Click += (_, _) => AdjustPlayback(250);
         LockButton.Click += (_, _) => ToggleClickThrough();
         ResetButton.Click += (_, _) => ResetPlayback();
-        ModeButton.Click += (_, _) => ExecutePlayback(current =>
-        {
-            var mode = current.Snapshot().Mode == HudPlaybackMode.Timed
-                ? HudPlaybackMode.Practice : HudPlaybackMode.Timed;
-            current.SetMode(mode);
-            preferences = preferences with { Mode = mode };
-            settingsStore?.Save(preferences);
-            hasStarted = false;
-            ClearMatches();
-            BeginCueLayoutTransition(fadeReadout: true);
-        });
+        PlaybackModes.SelectionChanged += (_, _) => SelectPlaybackMode();
         AddHandler(KeyDownEvent, OnHudKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnHudKeyUp, RoutingStrategies.Tunnel);
         Activated += (_, _) => ClearKeyboardInputs();
@@ -270,6 +260,24 @@ public sealed partial class HudWindow : Window
         notice = null;
         command(current);
         RenderPlayback();
+    }
+
+    private void SelectPlaybackMode()
+    {
+        var mode = (HudPlaybackMode)PlaybackModes.SelectedIndex;
+        if (mode is not (HudPlaybackMode.Timed or HudPlaybackMode.Practice) || mode == preferences.Mode)
+            return;
+
+        ExecutePlayback(current =>
+        {
+            current.SetMode(mode);
+            preferences = preferences with { Mode = mode };
+            settingsStore?.Save(preferences);
+            hasStarted = false;
+            ClearMatches();
+            BeginCueLayoutTransition(fadeReadout: true);
+        });
+        PlaybackModes.SelectedIndex = (int)preferences.Mode;
     }
 
     private void TogglePlayback() => ExecutePlayback(current =>
@@ -489,8 +497,8 @@ public sealed partial class HudWindow : Window
             var track = action is null ? null : FindTrack(action);
             OperatorName.Text = track is null ? "" : $"{track.Slot}  {track.Name}";
             SetImage(OperatorAvatar, track?.Avatar);
-            ActionIcon.Source = action is null ? null : CueIcon(action);
-            ActionIcon.IsVisible = ActionIcon.Source is not null;
+            var actionIcon = action?.Icon;
+            SetImage(ActionIcon, actionIcon == track?.Avatar ? null : actionIcon);
         }
 
         var now = clock.GetTimestamp();
@@ -539,27 +547,37 @@ public sealed partial class HudWindow : Window
             : waiting ? $"{snapshot!.Value.WaitRemainingMs / 1000.0:0.0}s"
             : action is not null ? $"{Math.Max(0, action.StartMs - snapshot!.Value.PositionMs) / 1000.0:0.0}s" : "—";
         ClockLabel.Text = waiting ? "开播倒计时" : mode == HudPlaybackMode.Practice ? "练习进度" : "距下一组";
-        PlaybackPhase.Text = snapshot is { } currentState ? PlaybackStatus(currentState) : "";
-        TimelineStatus.Text = snapshot is { } state && player is { } playback
-            ? $"{FormatPlanTime(state.PositionMs)} / {FormatPlanTime(playback.PlaybackEndMs)}"
-            : "";
+        if (snapshot is not { } state || player is not { } playback)
+        {
+            TimelineStatus.Text = null;
+            return;
+        }
+
+        var phase = PlaybackStatus(state);
+        if (mode == HudPlaybackMode.Practice)
+        {
+            var key = action is not null ? OperationKeyLabel(action) : null;
+            TimelineStatus.Text = string.IsNullOrEmpty(key) ? phase : $"{phase} · 按 {key}";
+        }
+        else
+        {
+            TimelineStatus.Text = $"{phase} · {FormatPlanTime(state.PositionMs)} / {FormatPlanTime(playback.PlaybackEndMs)}";
+        }
     }
 
     private void UpdatePlaybackControls(HudPlaybackMode mode, HudPlaybackSnapshot? snapshot)
     {
         PlanName.Text = package?.Plan.Name ?? "Endaxis HUD";
         PlayButton.Content = snapshot?.IsPlaying == true ? "暂停" : "播放";
-        ModeButton.Content = mode == HudPlaybackMode.Timed ? "定时播放" : "按键练习";
-        ModeButton.Classes.Set("hud-selected", mode == HudPlaybackMode.Practice);
         CueLayout.IsEnabled = mode == HudPlaybackMode.Timed;
         var canPlay = player is not null && !IsRecording && bindingWindow is null;
         EditBindingsButton.IsEnabled = !IsRecording;
-        PlayButton.IsEnabled = ResetButton.IsEnabled = ModeButton.IsEnabled = canPlay;
+        PlayButton.IsEnabled = ResetButton.IsEnabled = PlaybackModes.IsEnabled = canPlay;
         BackButton.IsEnabled = ForwardButton.IsEnabled = canPlay;
         LockButton.IsEnabled = windowsOverlay is not null;
         toolbar?.UpdatePlayback(canPlay, snapshot?.IsPlaying == true);
         Feedback.Text = notice ?? (mode == HudPlaybackMode.Practice && !hasStarted
-            ? "按当前提示推进练习。长按战技键可触发终结技。"
+            ? "按当前提示推进练习。"
             : null);
         Feedback.IsVisible = !string.IsNullOrEmpty(Feedback.Text);
         UpdateCountdownControls(snapshot);
@@ -680,13 +698,6 @@ public sealed partial class HudWindow : Window
                 Canvas.SetTop(divider, (i + 1) * rowHeight);
             }
         }
-    }
-
-    private Bitmap? CueIcon(HudAction action)
-    {
-        if (action.Type != "comboSkill" && action.Icon is { } path && GetIcon(path) is { } icon)
-            return icon;
-        return FindTrack(action)?.Avatar is { } avatar ? GetIcon(avatar) : null;
     }
 
     private string RelatedActionLabel(HudAction action)

@@ -25,7 +25,6 @@ public sealed partial class HudWindow
     private sealed record ResourceMeter(StackPanel Panel, TextBlock Value, ProgressBar Bar);
     private readonly record struct ComboReadoutWindow(HudComboWindow Window, string TrackName);
     private readonly IBrush activeCueBrush = HudTheme.Brush("HudAccentBrush");
-    private readonly IBrush readyMeterBrush = HudTheme.Brush("HudSuccessBrush");
     private readonly IBrush cueTextBrush = HudTheme.Brush("HudTextBrush");
     private readonly IBrush cuePanelBrush = HudTheme.Brush("HudPanelBrush");
     private readonly IBrush cueMutedBrush = HudTheme.Brush("HudMutedBrush");
@@ -33,7 +32,9 @@ public sealed partial class HudWindow
     private readonly IBrush diveCueBrush = HudTheme.Brush("HudDiveAccentBrush");
     private readonly IBrush finisherCueBrush = HudTheme.Brush("HudFinisherAccentBrush");
     private readonly IBrush meterShortBrush = HudTheme.Brush("HudDangerBrush");
-    private readonly IBrush meterFillBrush = HudTheme.Brush("HudMeterBrush");
+    private readonly IBrush skillPointBrush = HudTheme.Brush("HudSkillPointBrush");
+    private readonly IBrush ultimateEnergyBrush = HudTheme.Brush("HudUltimateEnergyBrush");
+    private readonly IBrush ultimateEnergyFullBrush = HudTheme.Brush("HudUltimateEnergyFullBrush");
     private readonly Dictionary<string, IBrush> elementBrushes = new(StringComparer.Ordinal)
     {
         ["heat"] = HudTheme.Brush("HudHeatBrush"),
@@ -60,7 +61,8 @@ public sealed partial class HudWindow
             var line = new Border
             {
                 Classes = { "hud-cue-connection" },
-                Height = 1,
+                Height = 3,
+                CornerRadius = new CornerRadius(1.5),
                 IsHitTestVisible = false,
                 Background = cueMutedBrush,
                 RenderTransform = offset,
@@ -79,8 +81,8 @@ public sealed partial class HudWindow
             var connection = frame.Connections[i];
             offset.X = connection.Left;
             line.Width = connection.Right - connection.Left;
-            line.Opacity = 0.5 * opacity;
-            Canvas.SetTop(line, centerY);
+            line.Opacity = 0.82 * opacity;
+            Canvas.SetTop(line, centerY - line.Height / 2);
         }
     }
 
@@ -109,18 +111,22 @@ public sealed partial class HudWindow
                 var root = new StackPanel
                 {
                     IsHitTestVisible = false,
-                    Width = 34, RenderTransform = offset,
+                    Orientation = Orientation.Horizontal,
+                    Height = 14, Spacing = 3, RenderTransform = offset,
                     Children =
                     {
-                        new TextBlock
-                        {
-                            Text = $"{tick.Seconds}s", Classes = { "hud-track-caption" },
-                            Foreground = tick.IsMajor ? cueTextBrush : cueMutedBrush,
-                        },
                         new Border
                         {
-                            Width = 1, Height = tick.IsMajor ? 6 : 3,
-                            Background = cueDividerBrush, HorizontalAlignment = HorizontalAlignment.Center,
+                            Width = 1, Height = tick.IsMajor ? 14 : 8,
+                            Background = cueTextBrush, Opacity = tick.IsMajor ? 0.9 : 0.62,
+                            VerticalAlignment = VerticalAlignment.Top,
+                        },
+                        new TextBlock
+                        {
+                            Text = $"{tick.Seconds}s", Classes = { "hud-ruler-label", "hud-number" },
+                            FontWeight = tick.IsMajor ? FontWeight.SemiBold : FontWeight.Normal,
+                            Foreground = cueTextBrush, Opacity = tick.IsMajor ? 1 : 0.86,
+                            VerticalAlignment = VerticalAlignment.Top,
                         },
                     },
                 };
@@ -128,7 +134,7 @@ public sealed partial class HudWindow
                 tickViews.Add(tick.Seconds, view);
                 CueStrip.Children.Add(root);
             }
-            view.Offset.X = tick.X - view.Root.Width / 2;
+            view.Offset.X = tick.X - 0.5;
             view.Root.Opacity = opacity;
         }
     }
@@ -271,7 +277,7 @@ public sealed partial class HudWindow
             return;
         if (resources.SkillPoints is { } sp)
         {
-            skillPointView = MakeMeter("技力", sp.Max, 116);
+            skillPointView = MakeMeter("技力", sp.Max, 124, skillPointBrush);
             ResourceMeters.Children.Add(skillPointView.Panel);
         }
         foreach (var track in package.Plan.Tracks)
@@ -279,7 +285,7 @@ public sealed partial class HudWindow
             var energy = resources.UltimateEnergy?.FirstOrDefault(curve => curve.TrackId == track.Id);
             if (energy is null)
                 continue;
-            var meter = MakeMeter(track.Name, energy.Max, 96);
+            var meter = MakeMeter(track.Name, energy.Max, 92, ultimateEnergyBrush);
             energyViews.Add((energy, meter));
             ResourceMeters.Children.Add(meter.Panel);
         }
@@ -299,12 +305,12 @@ public sealed partial class HudWindow
         PlaceResourceReadout(PlaybackReadoutGrid.Bounds.Width);
     }
 
-    private static ResourceMeter MakeMeter(string name, double max, double width)
+    private static ResourceMeter MakeMeter(string name, double max, double width, IBrush fill)
     {
         var label = new TextBlock { Text = name, Classes = { "hud-caption", "hud-muted" } };
         ToolTip.SetTip(label, name);
         var value = new TextBlock { Classes = { "hud-caption", "hud-number" }, TextTrimming = TextTrimming.None };
-        var bar = new ProgressBar { Classes = { "hud-meter" }, Maximum = max };
+        var bar = new ProgressBar { Classes = { "hud-meter" }, Maximum = max, Foreground = fill };
         return new(new StackPanel { Width = width, Spacing = 2, Children = { label, value, bar } },
             value, bar);
     }
@@ -346,7 +352,7 @@ public sealed partial class HudWindow
             spMeter.Value.Text = $"{value:0.#}/{sp.Max:0.#}";
             spMeter.Value.Classes.Set("hud-danger-text", shortOnPoints);
             spMeter.Bar.Value = value;
-            spMeter.Bar.Foreground = shortOnPoints ? meterShortBrush : meterFillBrush;
+            spMeter.Bar.Foreground = shortOnPoints ? meterShortBrush : skillPointBrush;
             SkillPointStatus.Text = cost is > 0 ? $"下组 {cost:0.#}{(shortOnPoints ? " · 技力不足" : "")}" : null;
             SkillPointStatus.IsVisible = cost is > 0;
             SkillPointStatus.Classes.Set("hud-danger-text", shortOnPoints);
@@ -354,11 +360,11 @@ public sealed partial class HudWindow
         foreach (var (energy, meter) in energyViews)
         {
             var value = SampleResource(energy.Points, time);
-            var ready = value >= energy.Max;
-            meter.Value.Text = ready ? "蓄满" : $"{value:0.#}/{energy.Max:0.#}";
-            meter.Value.Classes.Set("hud-success-text", ready);
+            var isFull = value >= energy.Max;
+            meter.Value.Text = $"{value:0.#}/{energy.Max:0.#}";
+            meter.Value.Classes.Set("hud-ultimate-energy-full", isFull);
             meter.Bar.Value = value;
-            meter.Bar.Foreground = ready ? readyMeterBrush : meterFillBrush;
+            meter.Bar.Foreground = isFull ? ultimateEnergyFullBrush : ultimateEnergyBrush;
         }
         var combo = FindComboReadout(time);
         ComboAvailability.Text = combo is { } available

@@ -22,7 +22,6 @@
     <SolidColorBrush x:Key="HudDangerBorderBrush" Color="#8CFF4D4F" />
     <SolidColorBrush x:Key="HudDangerFillBrush" Color="#1FFF4D4F" />
     <SolidColorBrush x:Key="HudDangerHoverBrush" Color="#38FF4D4F" />
-    <SolidColorBrush x:Key="HudSuccessBrush" Color="#8DDB83" />
     <LinearGradientBrush x:Key="HudHitGlowBrush" StartPoint="0%,50%" EndPoint="100%,50%">
       <GradientStop Color="#00F0F0F0" Offset="0" />
       <GradientStop Color="#29F0F0F0" Offset="0.46" />
@@ -30,7 +29,9 @@
       <GradientStop Color="#29F0F0F0" Offset="0.54" />
       <GradientStop Color="#00F0F0F0" Offset="1" />
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="HudMeterBrush" Color="#A9BEC8" />
+    <SolidColorBrush x:Key="HudSkillPointBrush" Color="{StaticResource HudAccentColor}" />
+    <SolidColorBrush x:Key="HudUltimateEnergyBrush" Color="#7DD3FC" />
+    <SolidColorBrush x:Key="HudUltimateEnergyFullBrush" Color="#BAE6FD" />
     <SolidColorBrush x:Key="HudTrackCaptionBrush" Color="{StaticResource HudPanelColor}" Opacity="0.78" />
     <SolidColorBrush x:Key="HudKeycapBorderBrush" Color="#888888" />
     <SolidColorBrush x:Key="HudComboKeycapBackgroundBrush" Color="#463E16" />
@@ -135,9 +136,11 @@
     <Setter Property="Width" Value="{DynamicResource HudControlHeight}" />
     <Setter Property="Padding" Value="0" />
   </Style>
-  <Style Selector="Button.hud-ghost">
+  <Style Selector="Button.hud-quiet, Button.hud-ghost">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.hud-ghost">
     <Setter Property="Foreground" Value="{DynamicResource HudMutedBrush}" />
   </Style>
   <Style Selector="Button.hud-selected">
@@ -216,6 +219,31 @@
   <Style Selector="ListBox.hud-choices ListBoxItem:selected">
     <Setter Property="Foreground" Value="{DynamicResource HudPrimaryTextBrush}" />
   </Style>
+  <Style Selector="ListBox.hud-playback-modes">
+    <Setter Property="Background" Value="{DynamicResource HudButtonBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource HudDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <StackPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.hud-playback-modes ListBoxItem">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ListBox.hud-playback-modes ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource HudPrimaryBorderBrush}" />
+  </Style>
+  <Style Selector="ListBox.hud-playback-modes ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HudSelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource HudPrimaryTextBrush}" />
+  </Style>
   <Style Selector="Path.hud-icon.hud-chevron">
     <Setter Property="Data" Value="{DynamicResource HudChevronIcon}" />
     <Setter Property="Width" Value="7" />
@@ -264,7 +292,8 @@
     <Setter Property="Padding" Value="8,0,0,0" />
   </Style>
   <Style Selector="Border.hud-resources">
-    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Margin" Value="12,0,0,0" />
     <Setter Property="Padding" Value="12,0,0,0" />
   </Style>
@@ -353,8 +382,8 @@
   <Style Selector="TextBlock.hud-danger-text">
     <Setter Property="Foreground" Value="{DynamicResource HudDangerBrush}" />
   </Style>
-  <Style Selector="TextBlock.hud-success-text">
-    <Setter Property="Foreground" Value="{DynamicResource HudSuccessBrush}" />
+  <Style Selector="TextBlock.hud-ultimate-energy-full">
+    <Setter Property="Foreground" Value="{DynamicResource HudUltimateEnergyFullBrush}" />
   </Style>
   <Style Selector="TextBlock.hud-number">
     <Setter Property="FontFamily" Value="Consolas, monospace" />
@@ -364,6 +393,10 @@
   </Style>
   <Style Selector="TextBlock.hud-status">
     <Setter Property="Foreground" Value="{DynamicResource HudAccentBrush}" />
+  </Style>
+  <Style Selector="TextBlock.hud-ruler-label">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="LineHeight" Value="13" />
   </Style>
   <Style Selector="TextBlock.hud-track-caption">
     <Setter Property="Background" Value="{DynamicResource HudTrackCaptionBrush}" />

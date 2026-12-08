@@ -47,7 +47,9 @@ internal sealed partial class HudControlToolbar : IDisposable
             Children = { play, backward, forward, this.reset },
         };
         controls.Children.Add(MakeButton("Settings", "设置", "打开 HUD 设置", settings));
-        controls.Children.Add(MakeButton("Unlock", "解锁", "恢复 HUD 鼠标操作", unlock));
+        var unlockButton = MakeButton("Unlock", "解锁", "恢复 HUD 鼠标操作", unlock);
+        unlockButton.Classes.Add("hud-selected");
+        controls.Children.Add(unlockButton);
         var closeButton = MakeButton("Close", "关闭", "关闭 HUD", close, HudTheme.Icon("HudCloseIcon"));
         closeButton.Classes.Add("hud-ghost");
         controls.Children.Add(closeButton);
