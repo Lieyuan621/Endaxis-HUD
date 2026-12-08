@@ -56,6 +56,8 @@
                 <TextBlock Text="打开提示包" />
               </StackPanel>
             </Button>
+            <Button x:Name="RecorderButton" Content="录制" IsVisible="False"
+                    ToolTip.Tip="战斗按键录制" AutomationProperties.AutomationId="HudRecorder" />
             <StackPanel x:Name="WindowControls" IsVisible="False" Orientation="Horizontal" Spacing="4">
               <Button x:Name="SettingsButton" Content="设置" AutomationProperties.Name="提示设置" />
               <Border Classes="hud-window-actions" IsVisible="{Binding #LockButton.IsVisible}">
@@ -71,6 +73,7 @@
               <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
                 <Binding ElementName="Feedback" Path="IsVisible" />
                 <Binding ElementName="CountdownIndicator" Path="IsVisible" />
+                <Binding ElementName="RecordingIndicator" Path="IsVisible" />
               </MultiBinding>
             </StackPanel.IsVisible>
             <TextBlock x:Name="Feedback" Classes="hud-muted hud-caption" IsVisible="False"
@@ -78,6 +81,8 @@
                        AutomationProperties.AutomationId="HudFeedback" />
             <TextBlock x:Name="CountdownIndicator" Classes="hud-caption hud-status" IsVisible="False"
                        TextWrapping="Wrap" ToolTip.Tip="{Binding #CountdownIndicator.Text}" />
+            <TextBlock x:Name="RecordingIndicator" Classes="hud-caption hud-danger-text" IsVisible="False"
+                       TextWrapping="Wrap" />
           </StackPanel>
           <Button Grid.Column="3" x:Name="CloseButton" Classes="hud-icon-button hud-ghost"
                   IsVisible="{Binding #HeaderControls.IsVisible}"

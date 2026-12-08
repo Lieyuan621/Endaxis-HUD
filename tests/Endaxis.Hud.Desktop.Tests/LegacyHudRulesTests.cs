@@ -25,14 +25,20 @@ public sealed class LegacyHudRulesTests
     }
 
     [Fact]
-    public void SimultaneousOverflowKeepsItsCountAndAReadablePreview()
+    public void SingleRowDisplaysMoreThanFourActionsAtTheSameTime()
     {
-        var actions = Enumerable.Range(0, 1000).Select(i =>
+        var actions = Enumerable.Range(0, 8).Select(i =>
             new HudAction($"cue:{i}", "a", "battleSkill", "战技", 1000, 1000)).ToArray();
         var frame = new LegacyCueTimeline(actions, actions).Project(HudPlaybackMode.Timed, 1000, 0, 700);
         Assert.Equal(actions.Length, frame.NextGroupCount);
-        Assert.Equal(["cue:0", "cue:1", "cue:2", "cue:3"], frame.Cues.Select(cue => cue.Action.Id));
-        Assert.Equal(996, frame.Cues[^1].MoreCount);
+        Assert.Equal(actions.Select(cue => cue.Id), frame.Cues.Select(cue => cue.Action.Id));
+        Assert.Equal(actions.Length - 1, frame.Connections.Count);
+        foreach (var (edge, (left, right)) in frame.Connections.Zip(frame.Cues.Zip(frame.Cues.Skip(1))))
+        {
+            Assert.Equal(left.CenterX, edge.Left);
+            Assert.Equal(right.CenterX, edge.Right);
+            Assert.True(edge.Right - edge.Left >= 68);
+        }
     }
 
     [Fact]
@@ -101,6 +107,7 @@ public sealed class LegacyHudRulesTests
         var gamepad = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 1920, gamepadKeycaps: true);
         Assert.Equal(2, gamepad.Cues.Count);
         Assert.True(gamepad.Cues[1].CenterX - gamepad.Cues[0].CenterX >= 104);
+        Assert.Empty(gamepad.Connections);
     }
 
     [Fact]
@@ -118,6 +125,7 @@ public sealed class LegacyHudRulesTests
         var now = timeline.Project(HudPlaybackMode.Timed, 1000, 0, 700);
         var nearby = now.Cues.Where(cue => cue.Action.StartMs < 2000).ToArray();
         Assert.Equal(["one", "same", "adjacent"], nearby.Select(cue => cue.Action.Id));
+        Assert.Equal(2, now.Connections.Count);
         Assert.All(nearby.Zip(nearby.Skip(1)), pair =>
             Assert.True(pair.Second.CenterX - pair.First.CenterX >= 48));
         var next = now.Cues.Single(cue => cue.Action.Id == "one");
@@ -134,6 +142,7 @@ public sealed class LegacyHudRulesTests
         Assert.True(adjacent.Cues.Single(cue => cue.Action.Id == "one").IsPast);
 
         var practice = timeline.Project(HudPlaybackMode.Practice, 4000, 1, 700);
+        Assert.Empty(practice.Connections);
         Assert.Equal(practice.GateX, practice.Cues.Single(cue => cue.Action.Id == "same").CenterX);
         var ordered = practice.Cues.Select(cue => cue.CenterX).Order().ToArray();
         Assert.Equal(ordered[1] - ordered[0], ordered[2] - ordered[1], 8);
@@ -141,7 +150,7 @@ public sealed class LegacyHudRulesTests
     }
 
     [Fact]
-    public void SingleRowCombinesConsecutiveNormalAttacksWithoutHidingKeySkills()
+    public void SingleRowShowsEachNormalAttackAndKeySkill()
     {
         HudAction[] actions =
         [
@@ -151,8 +160,7 @@ public sealed class LegacyHudRulesTests
             new("heavy", "a", "basicAttack", "重击", 1166, 1166, HeavyAttack: true),
         ];
         var frame = new LegacyCueTimeline(actions, []).Project(HudPlaybackMode.Timed, 1033, 0, 1920);
-        Assert.Equal(["attack1", "skill", "heavy"], frame.Cues.Select(cue => cue.Action.Id));
-        Assert.Equal(2, frame.Cues[0].RepeatCount);
-        Assert.True(frame.Cues[0].IsUpcoming);
+        Assert.Equal(["attack1", "attack2", "skill", "heavy"], frame.Cues.Select(cue => cue.Action.Id));
+        Assert.True(frame.Cues[1].IsUpcoming);
     }
 }

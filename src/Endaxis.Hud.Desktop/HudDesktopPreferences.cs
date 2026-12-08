@@ -23,6 +23,9 @@ internal sealed record HudDesktopPreferences(
 
     public int AppearanceVersion { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RecordingDirectory { get; init; }
+
     [JsonPropertyName("cueHeight")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? LegacyCueHeight { get; init; }
@@ -51,6 +54,8 @@ internal sealed record HudDesktopPreferences(
                 ? Math.Clamp(manual, HudCueSizing.MinimumRowHeight(standard), HudCueSizing.MaximumRowHeight)
                 : null,
             LegacyCueHeight = null,
+            RecordingDirectory = RecordingDirectory is { Length: > 0 } directory && Path.IsPathFullyQualified(directory)
+                ? directory : null,
         };
     }
 
@@ -69,6 +74,9 @@ internal sealed record HudWindowPosition(int X, int Y);
 internal sealed class HudDesktopPreferencesStore(string? path)
 {
     private readonly string? filePath = path is null ? null : Path.GetFullPath(path);
+
+    public string? DefaultRecordingDirectory => filePath is { } path
+        ? Path.Combine(Path.GetDirectoryName(path)!, "recordings") : null;
 
     public CountdownReferenceStore? CreateCountdownStore() => filePath is { } path
         ? new CountdownReferenceStore(Path.Combine(Path.GetDirectoryName(path)!, "countdown-reference.json"))

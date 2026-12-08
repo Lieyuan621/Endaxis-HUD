@@ -54,7 +54,7 @@ public sealed partial class HudWindow
     }
 
     private bool CanArmCountdown(HudPlaybackSnapshot? state) =>
-        windowsOverlay is not null && countdownPicker is null && OpenButton.IsEnabled &&
+        windowsOverlay is not null && !IsRecording && countdownPicker is null && OpenButton.IsEnabled &&
         state is { Mode: HudPlaybackMode.Timed, IsPlaying: false } && player?.Plan.Actions.Count > 0;
 
     private void UpdateCountdownControls(HudPlaybackSnapshot? state)
@@ -69,7 +69,7 @@ public sealed partial class HudWindow
         CountdownArmButton.Content = armed ? "停止识别" : "开始识别";
         CountdownArmButton.Classes.Set("hud-selected", armed);
         CountdownSelectButton.Content = countdownReference is null ? "框选图样" : "重新框选";
-        CountdownStatus.Text = countdownMessage ?? (available
+        CountdownStatus.Text = IsRecording ? "录制中。停止录制后可开始识别。" : countdownMessage ?? (available
             ? countdownReference is null ? "框选游戏倒计时中会再次出现的固定图样。" : "选区已保存，可以开始识别。"
             : "打开有动作的提示包，并暂停在定时模式。");
         CountdownIndicator.Text = armed ? countdownMessage : null;

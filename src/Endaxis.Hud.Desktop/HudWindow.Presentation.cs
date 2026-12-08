@@ -16,7 +16,6 @@ public sealed partial class HudWindow
     private sealed record CueView(StackPanel Root, ScaleTransform Scale, TranslateTransform Offset, Grid Emblem,
         Border Marker, ScaleTransform MarkerScale, Border? Keycap)
     {
-        public Border? CountBadge { get; set; }
         public Border? ConfirmationBadge { get; set; }
         public long? HitStartedAt { get; set; }
         public Ellipse? HitRing { get; set; }
@@ -44,11 +43,44 @@ public sealed partial class HudWindow
     };
     private readonly Dictionary<int, (StackPanel Root, TranslateTransform Offset)> tickViews = [];
     private readonly List<int> expiredTicks = [];
+    private readonly List<(Border Line, TranslateTransform Offset)> cueConnectionViews = [];
     private readonly Dictionary<string, ResourceMeter> energyViews = new(StringComparer.Ordinal);
     private ResourceMeter? skillPointView;
     private Dictionary<long, double?> timedCosts = [];
     private string? buffDisplayKey;
     private long? buffSampleTime;
+
+    private void RenderCueConnections(CueFrame frame, double opacity)
+    {
+        while (cueConnectionViews.Count < frame.Connections.Count)
+        {
+            var offset = new TranslateTransform();
+            var line = new Border
+            {
+                Classes = { "hud-cue-connection" },
+                Height = 1,
+                IsHitTestVisible = false,
+                Background = cueMutedBrush,
+                RenderTransform = offset,
+            };
+            cueConnectionViews.Add((line, offset));
+            CueStrip.Children.Insert(0, line);
+        }
+
+        var centerY = (CueTopInset + LegacyCueTimeline.IconSize / 2) * frame.Scale;
+        for (var i = 0; i < cueConnectionViews.Count; i++)
+        {
+            var (line, offset) = cueConnectionViews[i];
+            line.IsVisible = i < frame.Connections.Count;
+            if (!line.IsVisible)
+                continue;
+            var connection = frame.Connections[i];
+            offset.X = connection.Left;
+            line.Width = connection.Right - connection.Left;
+            line.Opacity = 0.5 * opacity;
+            Canvas.SetTop(line, centerY);
+        }
+    }
 
     private void RenderTicks(IReadOnlyList<CueTick> ticks, double opacity)
     {
@@ -133,7 +165,7 @@ public sealed partial class HudWindow
             marker.Background = actionFill;
         var emblem = new Grid
         {
-            Width = diameter + 10, Height = diameter + 5,
+            Width = diameter + 10, Height = diameter + 4,
             HorizontalAlignment = HorizontalAlignment.Center,
             Children = { marker },
         };
@@ -177,12 +209,14 @@ public sealed partial class HudWindow
 
     private Border CreateOperationKeycap(HudAction action, string label)
     {
-        var keycap = CreateCueBadge(label);
-        keycap.Classes.Add("hud-operation-keycap");
-        keycap.MinWidth = 26;
-        keycap.Height = HudCueSizing.OperationKeycapHeight;
-        keycap.RenderTransform = new ScaleTransform();
-        ((TextBlock)keycap.Child!).FontSize = KeycapFontSize;
+        var keycap = new Border
+        {
+            Classes = { "hud-operation-keycap" },
+            MinWidth = 26,
+            Height = HudCueSizing.OperationKeycapHeight,
+            RenderTransform = new ScaleTransform(),
+            Child = new TextBlock { Text = label, FontSize = KeycapFontSize },
+        };
         keycap.Classes.Set("hud-combo-keycap", action.Type == "comboSkill");
         keycap.Classes.Set("hud-switch-keycap", action.Type == "switch");
         if (action.Type is ("battleSkill" or "ultimate") && action.Element is { } element &&
@@ -199,9 +233,6 @@ public sealed partial class HudWindow
         return keycap;
     }
 
-    private static Border CreateCueBadge(string label) =>
-        new() { Classes = { "hud-keycap" }, Child = new TextBlock { Text = label } };
-
     private bool UpdateCueView(CueView view, PositionedCue cue, bool practiceTarget, long now, double scale)
     {
         var scaleChanged = view.Scale.ScaleX != scale;
@@ -209,7 +240,6 @@ public sealed partial class HudWindow
             view.Scale.ScaleX = view.Scale.ScaleY = scale;
         if (scaleChanged && view.Keycap?.Child is TextBlock keyLabel)
             keyLabel.FontSize = Math.Max(KeycapFontSize, MinScaledKeycapFontSize / scale);
-        UpdateCueCount(view, cue);
 
         var confirmed = player?.IsConfirmed(cue.Action.Id) == true;
         if (confirmed && view.ConfirmationBadge is null)
@@ -229,33 +259,8 @@ public sealed partial class HudWindow
         if (!flashed)
             view.HitStartedAt = null;
         view.Marker.BorderBrush = practiceTarget ? activeCueBrush : ElementBrush(cue.Action);
-        view.Marker.Classes.Set("hud-emphasis", flashed || practiceTarget || cue is { RelativeScale: < 1, IsUpcoming: true });
+        view.Marker.Classes.Set("hud-emphasis", flashed || practiceTarget || cue.IsUpcoming);
         return AnimateHit(view, hitProgress);
-    }
-
-    private static void UpdateCueCount(CueView view, PositionedCue cue)
-    {
-        if (cue.RepeatCount <= 1 && cue.MoreCount == 0)
-        {
-            if (view.CountBadge is { } badge)
-                badge.IsVisible = false;
-            return;
-        }
-
-        if (view.CountBadge is null)
-        {
-            var badge = CreateCueBadge("");
-            badge.VerticalAlignment = VerticalAlignment.Top;
-            badge.Margin = new Thickness(0, -4, 0, 0);
-            view.Emblem.Children.Add(badge);
-            view.CountBadge = badge;
-        }
-
-        var repeat = cue.RepeatCount > 1 ? $"×{cue.RepeatCount}" : "";
-        var more = cue.MoreCount > 0 ? $"+{cue.MoreCount}" : "";
-        var text = repeat.Length > 0 && more.Length > 0 ? $"{repeat} {more}" : repeat + more;
-        ((TextBlock)view.CountBadge.Child!).Text = text;
-        view.CountBadge.IsVisible = true;
     }
 
     private void BuildResourceViews()

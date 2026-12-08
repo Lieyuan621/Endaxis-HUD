@@ -17,6 +17,7 @@ internal sealed partial class WindowsOverlay : IDisposable
     private const uint ControlAltNoRepeat = 0x4003;
     private const int LockHotKey = 1;
     private const int PlaybackHotKey = 2;
+    private const int RecordingHotKey = 8;
 
     private readonly Window window;
     private readonly nint handle;
@@ -26,7 +27,7 @@ internal sealed partial class WindowsOverlay : IDisposable
     private bool disposed;
 
     private WindowsOverlay(Window window, nint handle, Action toggleLock, Action togglePlayback,
-        Action restart, Action<long> adjust, Action reload)
+        Action restart, Action<long> adjust, Action reload, Action toggleRecording)
     {
         this.window = window;
         this.handle = handle;
@@ -37,18 +38,20 @@ internal sealed partial class WindowsOverlay : IDisposable
         Register(5, 0x27, "→", () => adjust(250));
         Register(6, 'R', "R", reload);
         Register(7, 'Q', "Q", window.Close);
+        Register(RecordingHotKey, 0x79, "F10", toggleRecording);
         Win32Properties.AddWndProcHookCallback(window, OnWindowMessage);
     }
 
     public bool HasLockShortcut => commands.ContainsKey(LockHotKey);
     public bool HasPlaybackShortcut => commands.ContainsKey(PlaybackHotKey);
+    public bool HasRecordingShortcut => commands.ContainsKey(RecordingHotKey);
     public IReadOnlyList<string> UnavailableShortcuts => unavailableShortcuts;
     public bool IsClickThrough => styleBeforeLock is not null;
 
     public static WindowsOverlay? Attach(Window window, Action toggleLock, Action togglePlayback,
-        Action restart, Action<long> adjust, Action reload) =>
+        Action restart, Action<long> adjust, Action reload, Action toggleRecording) =>
         OperatingSystem.IsWindows() && window.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } native
-            ? new WindowsOverlay(window, native.Handle, toggleLock, togglePlayback, restart, adjust, reload)
+            ? new WindowsOverlay(window, native.Handle, toggleLock, togglePlayback, restart, adjust, reload, toggleRecording)
             : null;
 
     private void Register(int id, uint key, string keyName, Action command)

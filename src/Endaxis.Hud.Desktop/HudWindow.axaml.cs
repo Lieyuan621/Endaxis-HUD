@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Endaxis.Hud.Core;
+using Endaxis.Hud.Desktop.Recording;
 using SkiaSharp;
 
 namespace Endaxis.Hud.Desktop;
@@ -52,7 +53,8 @@ public sealed partial class HudWindow : Window
 
     public HudWindow() : this(TimeProvider.System) { }
 
-    internal HudWindow(TimeProvider clock, HudDesktopPreferencesStore? settingsStore = null)
+    internal HudWindow(TimeProvider clock, HudDesktopPreferencesStore? settingsStore = null,
+        BattleRecordingSession? recording = null)
     {
         this.clock = clock;
         this.settingsStore = settingsStore;
@@ -62,6 +64,7 @@ public sealed partial class HudWindow : Window
         InitializeSettings();
         InitializeMotion();
         InitializeCountdown();
+        InitializeRecording(recording);
         timer.Tick += (_, _) => RenderPlayback(refreshImmediately: false);
         inputTimer.Tick += (_, _) =>
         {
@@ -137,7 +140,7 @@ public sealed partial class HudWindow : Window
             Screens.Changed += OnPlaybackScreensChanged;
             SchedulePlaybackPlacement();
             windowsOverlay = WindowsOverlay.Attach(
-                this, ToggleClickThrough, TogglePlayback, ResetPlayback, AdjustPlayback, ReloadPackage);
+                this, ToggleClickThrough, TogglePlayback, ResetPlayback, AdjustPlayback, ReloadPackage, ToggleRecording);
             if (windowsOverlay is not null)
             {
                 windowsGameInput = new WindowsGameInput();
@@ -145,12 +148,14 @@ public sealed partial class HudWindow : Window
                     ToggleClickThrough, Close, ToggleSettingsPanel);
             }
             LockButton.IsVisible = windowsOverlay is not null;
+            OpenRecording();
             OpenCountdown();
             UpdateShortcutStatus();
             RenderPlayback();
         };
         Closing += (_, _) =>
         {
+            CloseRecording();
             Screens.Changed -= OnPlaybackScreensChanged;
             CloseCountdown();
             SaveWindowSettings();
@@ -217,6 +222,8 @@ public sealed partial class HudWindow : Window
 
     private async Task OpenPackage()
     {
+        if (IsRecording)
+            return;
         OpenButton.IsEnabled = false;
         DisarmCountdown();
         try
@@ -254,7 +261,7 @@ public sealed partial class HudWindow : Window
 
     private void ExecutePlayback(Action<HudPlayer> command)
     {
-        if (countdownPicker is not null || player is not { } current)
+        if (IsRecording || countdownPicker is not null || player is not { } current)
             return;
         DisarmCountdown();
         notice = null;
@@ -294,7 +301,7 @@ public sealed partial class HudWindow : Window
 
     private void ReloadPackage()
     {
-        if (countdownPicker is not null || packagePath is not { } path)
+        if (IsRecording || countdownPicker is not null || packagePath is not { } path)
             return;
         DisarmCountdown();
         LoadPath(path);
@@ -529,10 +536,11 @@ public sealed partial class HudWindow : Window
         ModeButton.Content = mode == HudPlaybackMode.Timed ? "定时播放" : "按键练习";
         ModeButton.Classes.Set("hud-selected", mode == HudPlaybackMode.Practice);
         CueLayout.IsEnabled = mode == HudPlaybackMode.Timed;
-        PlayButton.IsEnabled = ResetButton.IsEnabled = ModeButton.IsEnabled = player is not null;
-        BackButton.IsEnabled = ForwardButton.IsEnabled = player is not null;
+        var canPlay = player is not null && !IsRecording;
+        PlayButton.IsEnabled = ResetButton.IsEnabled = ModeButton.IsEnabled = canPlay;
+        BackButton.IsEnabled = ForwardButton.IsEnabled = canPlay;
         LockButton.IsEnabled = windowsOverlay is not null;
-        toolbar?.UpdatePlayback(player is not null, snapshot?.IsPlaying == true);
+        toolbar?.UpdatePlayback(canPlay, snapshot?.IsPlaying == true);
         Feedback.Text = notice ?? (mode == HudPlaybackMode.Practice && !hasStarted
             ? "1–4 战技／长按或 Alt+数字终结  ·  E 连携  ·  F1–F4 切人  ·  鼠标左键普攻"
             : null);
@@ -585,13 +593,13 @@ public sealed partial class HudWindow : Window
         CueGate.IsVisible = timedPosition.HasValue;
         CueGate.Opacity = layoutOpacity;
         RenderTicks(frame.Ticks, layoutOpacity);
+        RenderCueConnections(frame, layoutOpacity);
         visibleCueIds.Clear();
         for (var index = 0; index < frame.Cues.Count; index++)
         {
             var cue = frame.Cues[index];
             var isBasic = LegacyCueTimeline.IsNormalAttack(cue.Action);
-            var cueScale = frame.Scale * cue.RelativeScale;
-            var iconRadius = LegacyCueTimeline.IconSize * cueScale / 2;
+            var iconRadius = LegacyCueTimeline.IconSize * frame.Scale / 2;
             var remainingMs = timedPosition is { } position ? cue.Action.StartMs - position : 0;
             var practiceTarget = practiceIndex.HasValue && group?.Contains(cue.Action) == true;
             double cueOpacity;
@@ -599,14 +607,14 @@ public sealed partial class HudWindow : Window
             {
                 cueOpacity = Math.Clamp(
                     (cue.CenterX - iconRadius) / Math.Max(1, frame.GateX - iconRadius) * 1.15, 0.1, 1);
-                if (cue.RelativeScale < 1 && timedPosition is { } time && cue.LastStartMs is { } lastStart)
-                    cueOpacity = Math.Min(cueOpacity, Lerp(1, 0.45, Math.Clamp((time - lastStart) / 180.0, 0, 1)));
+                if (timedPosition.HasValue && frame.RowCount == 1 && cue.CenterX > frame.GateX)
+                    cueOpacity = Math.Min(cueOpacity, Lerp(1, 0.45, Math.Clamp(-remainingMs / 180.0, 0, 1)));
             }
             else
             {
                 var distance = Math.Clamp(remainingMs / CueFadeDistanceMs, 0, 1);
                 var fade = distance * distance * (3 - 2 * distance);
-                cueOpacity = Lerp(1, isBasic ? 0.26 : cue.RelativeScale < 1 ? 0.58 : 0.42, fade);
+                cueOpacity = Lerp(1, isBasic ? 0.26 : 0.42, fade);
             }
 
             visibleCueIds.Add(cue.Action.Id);
@@ -617,12 +625,11 @@ public sealed partial class HudWindow : Window
                 CueStrip.Children.Add(view.Root);
             }
             view.Root.ZIndex = (isBasic ? 0 : frame.Cues.Count) + frame.Cues.Count - index;
-            animating |= MoveCue(view, cue.CenterX - view.Root.Width * cueScale / 2,
+            animating |= MoveCue(view, cue.CenterX - view.Root.Width * frame.Scale / 2,
                 practiceIndex.HasValue, changedStep, now);
-            var verticalInset = CueTopInset * frame.Scale + (frame.Scale - cueScale) * LegacyCueTimeline.IconSize / 2;
-            Canvas.SetTop(view.Root, verticalInset + cue.Row * rowHeight);
+            Canvas.SetTop(view.Root, CueTopInset * frame.Scale + cue.Row * rowHeight);
             view.Root.Opacity = layoutOpacity * cueOpacity;
-            animating |= UpdateCueView(view, cue, practiceTarget, now, cueScale);
+            animating |= UpdateCueView(view, cue, practiceTarget, now, frame.Scale);
         }
         expiredCueIds.Clear();
         foreach (var id in cueViews.Keys)

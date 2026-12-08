@@ -32,7 +32,6 @@
     </LinearGradientBrush>
     <SolidColorBrush x:Key="HudMeterBrush" Color="#A9BEC8" />
     <SolidColorBrush x:Key="HudTrackCaptionBrush" Color="{StaticResource HudPanelColor}" Opacity="0.78" />
-    <SolidColorBrush x:Key="HudKeycapBackgroundBrush" Color="#3A3A3A" />
     <SolidColorBrush x:Key="HudKeycapBorderBrush" Color="#888888" />
     <SolidColorBrush x:Key="HudComboKeycapBackgroundBrush" Color="#463E16" />
     <SolidColorBrush x:Key="HudSwitchKeycapBackgroundBrush" Color="#3D3649" />
@@ -371,34 +370,20 @@
     <Setter Property="Padding" Value="2,0" />
     <Setter Property="FontSize" Value="10" />
   </Style>
-  <Style Selector="Border.hud-keycap">
-    <Setter Property="Height" Value="14" />
+  <Style Selector="Border.hud-operation-keycap">
     <Setter Property="Padding" Value="3,0" />
     <Setter Property="CornerRadius" Value="2" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="Background" Value="{DynamicResource HudKeycapBackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource HudPanelBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource HudKeycapBorderBrush}" />
   </Style>
-  <Style Selector="Border.hud-keycap > TextBlock">
+  <Style Selector="Border.hud-operation-keycap > TextBlock">
     <Setter Property="TextAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="UseLayoutRounding" Value="False" />
-    <Setter Property="FontFamily" Value="Consolas, Monaco, monospace" />
-    <Setter Property="FontSize" Value="9" />
-    <Setter Property="FontWeight" Value="Bold" />
-  </Style>
-  <Style Selector="Border.hud-keycap:not(.hud-operation-keycap) > TextBlock">
-    <!-- Balance the small count glyphs within their line box. -->
-    <Setter Property="RenderTransform">
-      <TranslateTransform Y="1" />
-    </Setter>
-  </Style>
-  <Style Selector="Border.hud-operation-keycap">
-    <Setter Property="Background" Value="{DynamicResource HudPanelBrush}" />
-  </Style>
-  <Style Selector="Border.hud-operation-keycap > TextBlock">
     <Setter Property="FontFamily" Value="Segoe UI, Arial, sans-serif" />
+    <Setter Property="FontWeight" Value="Bold" />
   </Style>
   <Style Selector="Border.hud-combo-keycap">
     <Setter Property="Background" Value="{DynamicResource HudComboKeycapBackgroundBrush}" />

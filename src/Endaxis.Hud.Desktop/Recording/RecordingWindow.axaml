@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Endaxis.Hud.Desktop.Recording.RecordingWindow"
+        Title="战斗录制" Width="460" SizeToContent="Height" WindowDecorations="None"
+        CanResize="False" CanMinimize="False" CanMaximize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource HudPanelBrush}">
+  <Border Classes="hud-frame">
+    <StackPanel>
+      <Grid x:Name="RecordingTitleBar" ColumnDefinitions="*,Auto" Background="Transparent">
+        <TextBlock x:Name="RecordingTitle" Text="战斗录制" Classes="hud-heading"
+                   Margin="12,0" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="RecordingClose" Classes="hud-icon-button hud-ghost"
+                Margin="0,3,4,3" AutomationProperties.Name="关闭" ToolTip.Tip="关闭">
+          <Path Classes="hud-icon" Data="{DynamicResource HudCloseIcon}" />
+        </Button>
+      </Grid>
+      <Border Classes="hud-section" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="hud-caption hud-muted" TextWrapping="Wrap"
+                     Text="切回终末地后开始采集。保存后，将 .record.json 文件拖入 Endaxis 时间轴。" />
+          <StackPanel Spacing="4">
+            <TextBlock Text="保存目录" Classes="hud-caption" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox x:Name="RecordingDirectory" IsReadOnly="True" TextWrapping="NoWrap"
+                       Height="{DynamicResource HudControlHeight}" VerticalContentAlignment="Center"
+                       AutomationProperties.Name="保存目录" ToolTip.Tip="{Binding #RecordingDirectory.Text}" />
+              <Button Grid.Column="1" x:Name="RecordingChooseDirectory" Content="更改"
+                      AutomationProperties.Name="更改保存目录" />
+            </Grid>
+          </StackPanel>
+          <SelectableTextBlock x:Name="RecordingResult" TextWrapping="Wrap"
+                               Classes="hud-caption hud-muted" IsVisible="False" />
+        </StackPanel>
+      </Border>
+      <Border Classes="hud-section" Padding="12,8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="RecordingStatus" Classes="hud-heading" TextWrapping="Wrap" />
+            <TextBlock x:Name="RecordingShortcut" Classes="hud-caption hud-muted" />
+          </StackPanel>
+          <Button Grid.Column="1" x:Name="RecordingToggle" Classes="hud-primary" MinWidth="88"
+                  VerticalAlignment="Center" Content="开始录制" />
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

@@ -114,7 +114,7 @@ public sealed partial class HudWindow
 
     private void PlaceToolbar(double width)
     {
-        var stacked = PlaybackControls.IsVisible && width < 760;
+        var stacked = PlaybackControls.IsVisible && width < (RecorderButton.IsVisible ? 840 : 760);
         Grid.SetColumnSpan(HeaderControls, stacked ? 3 : 1);
         Grid.SetRow(HeaderCommands, stacked ? 1 : 0);
         Grid.SetColumnSpan(HeaderCommands, stacked ? 2 : 1);

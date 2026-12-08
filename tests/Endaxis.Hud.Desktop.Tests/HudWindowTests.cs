@@ -11,6 +11,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SkiaSharp;
 using Avalonia.VisualTree;
+using Endaxis.Hud.Desktop.Recording;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(Endaxis.Hud.Desktop.Tests.TestAppBuilder))]
@@ -26,6 +27,87 @@ public sealed class TestAppBuilder
 
 public sealed class HudWindowTests
 {
+    [AvaloniaFact]
+    public void RecorderStartsWithoutAPromptPackageAndSavesWhenTheHudCloses()
+    {
+        var folder = Directory.CreateTempSubdirectory("endaxis-hud-recording-");
+        var store = new HudDesktopPreferencesStore(Path.Combine(folder.FullName, "preferences.json"));
+        store.Save(new() { RecordingDirectory = folder.FullName });
+        var recording = new BattleRecordingSession((_, receive, _) => new TestRecordingCapture(receive));
+        var window = new HudWindow(new ManualClock(), store, recording);
+        window.Show();
+        try
+        {
+            Click(window, "RecorderButton");
+            var dialog = Assert.Single(window.OwnedWindows);
+            Assert.Equal(WindowDecorations.None, dialog.WindowDecorations);
+            var path = Find<TextBox>(dialog, "RecordingDirectory");
+            var choose = Find<Button>(dialog, "RecordingChooseDirectory");
+            Assert.Equal(folder.FullName, path.Text);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(path.Bounds.Height > 0);
+            Assert.Equal(path.Bounds.Height, choose.Bounds.Height);
+            Click(dialog, "RecordingToggle");
+            Assert.True(recording.IsRecording);
+            Assert.True(Find<TextBlock>(window, "RecordingIndicator").IsVisible);
+            Assert.False(choose.IsEnabled);
+            Click(dialog, "RecordingClose");
+            Assert.Empty(window.OwnedWindows);
+            Assert.True(recording.IsRecording);
+            Assert.Empty(folder.GetFiles("*.record.json"));
+
+            window.Close();
+            Assert.False(recording.IsRecording);
+            Assert.Single(folder.GetFiles("*.record.json"));
+        }
+        finally
+        {
+            if (window.IsVisible)
+                window.Close();
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void RecorderPausesPlaybackAndLeavesItPausedAfterSaving()
+    {
+        var folder = Directory.CreateTempSubdirectory("endaxis-hud-recording-playback-");
+        var store = new HudDesktopPreferencesStore(Path.Combine(folder.FullName, "preferences.json"));
+        store.Save(new() { RecordingDirectory = folder.FullName });
+        var recording = new BattleRecordingSession((_, receive, _) => new TestRecordingCapture(receive));
+        var window = new HudWindow(new ManualClock(), store, recording);
+        window.Show();
+        try
+        {
+            using var plan = MakePackage();
+            Assert.True(window.TryLoad(plan));
+            Click(window, "PlayButton");
+            Assert.Equal("暂停", Find<Button>(window, "PlayButton").Content);
+            Click(window, "RecorderButton");
+            var dialog = Assert.Single(window.OwnedWindows);
+            Click(dialog, "RecordingToggle");
+            Assert.Equal("播放", Find<Button>(window, "PlayButton").Content);
+            Assert.False(Find<Button>(window, "PlayButton").IsEnabled);
+            Click(dialog, "RecordingToggle");
+            Assert.False(recording.IsRecording);
+            Assert.True(Find<Button>(window, "PlayButton").IsEnabled);
+            Assert.Equal("播放", Find<Button>(window, "PlayButton").Content);
+            Assert.Single(folder.GetFiles("*.record.json"));
+        }
+        finally
+        {
+            window.Close();
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private sealed class TestRecordingCapture(Action<CaptureSample> receive) : IRecordingCapture
+    {
+        public bool IsGameFocused => false;
+        public void Start() => receive(new(0, CaptureSampleKind.Started, [], Focused: false));
+        public void Dispose() => receive(new(1_000, CaptureSampleKind.Ended, []));
+    }
+
     [AvaloniaFact]
     public void LauncherRemainsCompactUntilAValidPackageRestoresPlayback()
     {
@@ -690,6 +772,8 @@ public sealed class HudWindowTests
             window.RenderPlayback();
             Dispatcher.UIThread.RunJobs();
             var strip = Find<Canvas>(window, "CueStrip");
+            Assert.Equal(2, strip.Children.OfType<Border>()
+                .Count(line => line.Classes.Contains("hud-cue-connection") && line.IsVisible));
             var cues = new[] { "1", "E", "F1" }.Select(key => strip.Children.OfType<StackPanel>()
                 .Where(item => item.GetVisualDescendants().OfType<Border>()
                     .Any(border => border.Classes.Contains("hud-operation-keycap") && border.Child is TextBlock label &&
@@ -810,7 +894,8 @@ public sealed class HudWindowTests
             AssertActionColors();
 
             Border FindKeycap(string text) => Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
-                border => border.Classes.Contains("hud-keycap") && border.Child is TextBlock { Text: var label } && label == text);
+                border => border.Classes.Contains("hud-operation-keycap") &&
+                    border.Child is TextBlock { Text: var label } && label == text);
 
             static void AssertFits(Border keycap)
             {
