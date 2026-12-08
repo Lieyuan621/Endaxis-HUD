@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Avalonia;
@@ -13,6 +14,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SkiaSharp;
 using Avalonia.VisualTree;
+using Endaxis.Hud.Core;
 using Endaxis.Hud.Desktop.Recording;
 using Xunit;
 
@@ -29,6 +31,97 @@ public sealed class TestAppBuilder
 
 public sealed class HudWindowTests
 {
+    [AvaloniaFact]
+    public void PracticeSleepsBetweenInputsAndWakesForBackgroundConfirmation()
+    {
+        var clock = new ManualClock();
+        var window = new HudWindow(clock);
+        window.Show();
+        try
+        {
+            using var plan = MakePackage();
+            Assert.True(window.TryLoad(plan));
+            Click(window, "ModeButton");
+            Click(window, "PlayButton");
+            var frameTimer = GetTimer("timer");
+            var inputTimer = GetTimer("inputTimer");
+
+            clock.Now = 1000;
+            window.RenderPlayback(refreshImmediately: false);
+            Assert.False(frameTimer.IsEnabled);
+            Assert.True(inputTimer.IsEnabled);
+
+            var applyInput = typeof(HudWindow).GetMethod("ApplyInput", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            applyInput.Invoke(window, [new LegacyHudInput(new(HudInputKind.BattleSkill, 1), clock.Now)]);
+            Assert.True(frameTimer.IsEnabled);
+            window.RenderPlayback(refreshImmediately: false);
+            Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
+
+            clock.Now = 1500;
+            window.RenderPlayback(refreshImmediately: false);
+            Assert.False(frameTimer.IsEnabled);
+            Assert.True(inputTimer.IsEnabled);
+
+            applyInput.Invoke(window, [new LegacyHudInput(new(HudInputKind.ComboSkill), clock.Now)]);
+            Assert.True(frameTimer.IsEnabled);
+            window.RenderPlayback(refreshImmediately: false);
+            Assert.Equal("已完成", Find<TextBlock>(window, "ActionName").Text);
+            Assert.False(inputTimer.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        DispatcherTimer GetTimer(string name) => Assert.IsType<DispatcherTimer>(
+            typeof(HudWindow).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window));
+    }
+
+    [AvaloniaFact]
+    public void ComboReadoutKeepsItsPriorityAcrossOverlapsAndReset()
+    {
+        var clock = new ManualClock();
+        var window = new HudWindow(clock);
+        window.Show();
+        try
+        {
+            using var plan = MakePackage(
+                extraTracks: """,{"id":"op2","slot":2,"name":"队员乙"}""",
+                resources: """
+                    ,"resources":{"comboWindows":[
+                      {"trackId":"op2","startMs":-500,"endMs":-100},
+                      {"trackId":"op","startMs":-370,"endMs":-150},
+                      {"trackId":"op","startMs":-400,"endMs":-50}
+                    ]}
+                    """);
+            Assert.True(window.TryLoad(plan));
+            var combo = Find<TextBlock>(window, "ComboAvailability");
+            Click(window, "PlayButton");
+
+            Assert.Contains("队员乙", combo.Text);
+            At(2125);
+            Assert.Contains("0.3s  ·  队员甲", combo.Text);
+            At(2150);
+            Assert.Contains("0.2s  ·  队员甲", combo.Text);
+            At(2350);
+            Assert.Contains("0.1s  ·  队员甲", combo.Text);
+            At(2450);
+            Assert.False(combo.IsVisible);
+            Click(window, "ResetButton");
+            Assert.Contains("队员乙", combo.Text);
+
+            void At(long now)
+            {
+                clock.Now = now;
+                window.RenderPlayback();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void SavingCustomBindingsUpdatesPracticeCueAndRecordingSnapshot()
     {

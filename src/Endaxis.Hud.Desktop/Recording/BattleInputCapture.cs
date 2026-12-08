@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -14,6 +15,9 @@ internal sealed class BattleInputCapture(Window window, IReadOnlyDictionary<int,
     private const uint RidInput = 0x10000003;
     private const uint RidevInputSink = 0x100;
     private const uint RidevRemove = 0x1;
+    private const int RawMouse = 0, RawKeyboard = 1;
+    private const int RawMouseSize = 24, RawKeyboardSize = 16;
+    private static readonly int RawHeaderSize = 8 + IntPtr.Size * 2;
     private static readonly int[] MouseKeys = [1, 2, 4, 5, 6];
     private static readonly string[] PadIds = ["pad1", "pad2", "pad3", "pad4"];
     private readonly Pad?[] previousPads = new Pad?[PadIds.Length];
@@ -196,9 +200,14 @@ internal sealed class BattleInputCapture(Window window, IReadOnlyDictionary<int,
 
     private void AddEdge(int key, bool pressed, List<CapturedChange> changes)
     {
-        if (keyMap.TryGetValue(key, out var code) && (pressed ? down.Add(key) : down.Remove(key)))
-            changes.Add(new(key <= 6 ? "mouse" : "keyboard", code, pressed ? 1 : 0));
+        if (TrackEdge(key, pressed) is { } change)
+            changes.Add(change);
     }
+
+    private CapturedChange? TrackEdge(int key, bool pressed) =>
+        keyMap.TryGetValue(key, out var code) && (pressed ? down.Add(key) : down.Remove(key))
+            ? new(key <= 6 ? "mouse" : "keyboard", code, pressed ? 1 : 0)
+            : null;
 
     private nint OnWindowMessage(nint hwnd, uint message, nint wParam, nint lParam, ref bool handled)
     {
@@ -218,70 +227,100 @@ internal sealed class BattleInputCapture(Window window, IReadOnlyDictionary<int,
         return 0;
     }
 
-    private void ReadRaw(IntPtr raw)
+    private unsafe void ReadRaw(IntPtr raw)
     {
-        uint header = (uint)(8 + IntPtr.Size * 2), size = 0;
-        if (GetRawInputData(raw, RidInput, IntPtr.Zero, ref size, header) != 0 || size <= header) return;
-        IntPtr data = Marshal.AllocHGlobal(checked((int)size));
-        try
-        {
-            if (GetRawInputData(raw, RidInput, data, ref size, header) == size)
-                DecodePacket(Marshal.ReadInt32(data), IntPtr.Add(data, (int)header));
-        }
-        finally { Marshal.FreeHGlobal(data); }
+        // Only mouse and keyboard are registered. A native-word buffer satisfies Win32 alignment.
+        var capacity = RawHeaderSize + RawMouseSize;
+        nint* data = stackalloc nint[capacity / IntPtr.Size];
+        var size = (uint)capacity;
+        var copied = GetRawInputData(raw, RidInput, (nint)data, ref size, (uint)RawHeaderSize);
+        if (copied <= capacity)
+            DecodeRawPacket(new ReadOnlySpan<byte>(data, (int)copied));
     }
 
-    internal void DecodePacket(int type, IntPtr body)
+    internal void DecodeRawPacket(ReadOnlySpan<byte> packet)
     {
-        List<CapturedChange> changes = [];
-        if (type == 1)
+        if (packet.Length < RawHeaderSize)
+            return;
+
+        var type = BinaryPrimitives.ReadInt32LittleEndian(packet);
+        var body = packet[RawHeaderSize..];
+        switch (type)
         {
-            int flags = (ushort)Marshal.ReadInt16(body, 2);
-            int key = (ushort)Marshal.ReadInt16(body, 6);
-            key = key switch
-            {
-                16 => Marshal.ReadInt16(body) == 0x36 ? 161 : 160,
-                17 => (flags & 2) != 0 ? 163 : 162,
-                18 => (flags & 2) != 0 ? 165 : 164,
-                _ => key
-            };
-            AddEdge(key, (flags & 1) == 0, changes);
+            case RawMouse when body.Length >= RawMouseSize:
+                DecodeMouse(body);
+                break;
+            case RawKeyboard when body.Length >= RawKeyboardSize:
+                DecodeKeyboard(body);
+                break;
         }
-        else if (type == 0)
+    }
+
+    private void DecodeKeyboard(ReadOnlySpan<byte> body)
+    {
+        var flags = BinaryPrimitives.ReadUInt16LittleEndian(body[2..]);
+        int key = BinaryPrimitives.ReadUInt16LittleEndian(body[6..]);
+        key = key switch
         {
-            int flags = (ushort)Marshal.ReadInt16(body, 4);
-            if (flags != 0) FlushMotion();
-            for (int i = 0; i < MouseKeys.Length; i++)
-            {
-                bool pressed = (flags & (1 << (2 * i))) != 0;
-                if (pressed) AddEdge(MouseKeys[i], true, changes);
-                if ((flags & (2 << (2 * i))) == 0) continue;
-                if (pressed && changes.Count != 0)
-                {
-                    // A tap in one packet still has two distinct edges.
-                    receive(new(NowUs, CaptureSampleKind.Sample, changes));
-                    changes = [];
-                }
-                AddEdge(MouseKeys[i], false, changes);
-            }
-            short wheel = Marshal.ReadInt16(body, 6);
-            if (wheel != 0 && (flags & 0xc00) != 0)
-                changes.Add(new("mouse", (flags & 0x400) != 0 ? "WheelY" : "WheelX", wheel));
-            if ((Marshal.ReadInt16(body) & 1) == 0)
-            {
-                int x = Marshal.ReadInt32(body, 12), y = Marshal.ReadInt32(body, 16);
-                if (changes.Count != 0) AddMotion(changes, x, y);
-                else if (x != 0 || y != 0)
-                {
-                    pendingX += x;
-                    pendingY += y;
-                    lastMotionTime = NowUs;
-                }
-            }
+            16 => BinaryPrimitives.ReadUInt16LittleEndian(body) == 0x36 ? 161 : 160,
+            17 => (flags & 2) != 0 ? 163 : 162,
+            18 => (flags & 2) != 0 ? 165 : 164,
+            _ => key,
+        };
+        if (TrackEdge(key, (flags & 1) == 0) is { } change)
+        {
+            FlushMotion();
+            receive(new(NowUs, CaptureSampleKind.Sample, [change]));
         }
-        if (changes.Count == 0) return;
+    }
+
+    private void DecodeMouse(ReadOnlySpan<byte> body)
+    {
+        var flags = BinaryPrimitives.ReadUInt16LittleEndian(body[4..]);
+        var relative = (BinaryPrimitives.ReadUInt16LittleEndian(body) & 1) == 0;
+        var x = relative ? BinaryPrimitives.ReadInt32LittleEndian(body[12..]) : 0;
+        var y = relative ? BinaryPrimitives.ReadInt32LittleEndian(body[16..]) : 0;
+        if (flags == 0)
+        {
+            BufferMotion(x, y);
+            return;
+        }
+
         FlushMotion();
+        List<CapturedChange> changes = [];
+        for (var i = 0; i < MouseKeys.Length; i++)
+        {
+            var pressed = (flags & (1 << (2 * i))) != 0;
+            if (pressed) AddEdge(MouseKeys[i], true, changes);
+            if ((flags & (2 << (2 * i))) == 0) continue;
+            if (pressed && changes.Count != 0)
+            {
+                // A tap in one packet still has two distinct edges.
+                receive(new(NowUs, CaptureSampleKind.Sample, changes));
+                changes = [];
+            }
+            AddEdge(MouseKeys[i], false, changes);
+        }
+        var wheel = BinaryPrimitives.ReadInt16LittleEndian(body[6..]);
+        if (wheel != 0 && (flags & 0xc00) != 0)
+            changes.Add(new("mouse", (flags & 0x400) != 0 ? "WheelY" : "WheelX", wheel));
+        if (changes.Count == 0)
+        {
+            BufferMotion(x, y);
+            return;
+        }
+
+        AddMotion(changes, x, y);
         receive(new(NowUs, CaptureSampleKind.Sample, changes));
+    }
+
+    private void BufferMotion(int x, int y)
+    {
+        if (x == 0 && y == 0)
+            return;
+        pendingX += x;
+        pendingY += y;
+        lastMotionTime = NowUs;
     }
 
     private void PollPads()

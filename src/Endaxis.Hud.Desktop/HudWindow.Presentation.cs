@@ -23,6 +23,7 @@ public sealed partial class HudWindow
         public MotionTween? PracticeTween { get; set; }
     }
     private sealed record ResourceMeter(StackPanel Panel, TextBlock Value, ProgressBar Bar);
+    private readonly record struct ComboReadoutWindow(HudComboWindow Window, string TrackName);
     private readonly IBrush activeCueBrush = HudTheme.Brush("HudAccentBrush");
     private readonly IBrush readyMeterBrush = HudTheme.Brush("HudSuccessBrush");
     private readonly IBrush cueTextBrush = HudTheme.Brush("HudTextBrush");
@@ -44,9 +45,12 @@ public sealed partial class HudWindow
     private readonly Dictionary<int, (StackPanel Root, TranslateTransform Offset)> tickViews = [];
     private readonly List<int> expiredTicks = [];
     private readonly List<(Border Line, TranslateTransform Offset)> cueConnectionViews = [];
-    private readonly Dictionary<string, ResourceMeter> energyViews = new(StringComparer.Ordinal);
+    private readonly List<(HudUltimateEnergy Curve, ResourceMeter Meter)> energyViews = [];
     private ResourceMeter? skillPointView;
     private Dictionary<long, double?> timedCosts = [];
+    private ComboReadoutWindow[] comboReadoutWindows = [];
+    private long[] comboReadoutBoundaries = [];
+    private (long StartMs, long EndMs, ComboReadoutWindow? Active)? comboReadoutCache;
 
     private void RenderCueConnections(CueFrame frame, double opacity)
     {
@@ -276,9 +280,22 @@ public sealed partial class HudWindow
             if (energy is null)
                 continue;
             var meter = MakeMeter(track.Name, energy.Max, 96);
-            energyViews.Add(track.Id, meter);
+            energyViews.Add((energy, meter));
             ResourceMeters.Children.Add(meter.Panel);
         }
+        var windowsByTrack = (resources.ComboWindows ?? [])
+            .Where(window => window.StartMs < window.EndMs)
+            .ToLookup(window => window.TrackId, StringComparer.Ordinal);
+        comboReadoutWindows = package.Plan.Tracks.OrderBy(track => track.Slot)
+            .SelectMany(track => windowsByTrack[track.Id].Select(window => new ComboReadoutWindow(window, track.Name)))
+            .ToArray();
+        var boundaries = new HashSet<long>();
+        foreach (var entry in comboReadoutWindows)
+        {
+            boundaries.Add(entry.Window.StartMs);
+            boundaries.Add(entry.Window.EndMs);
+        }
+        comboReadoutBoundaries = boundaries.Order().ToArray();
         PlaceResourceReadout(PlaybackReadoutGrid.Bounds.Width);
     }
 
@@ -334,32 +351,44 @@ public sealed partial class HudWindow
             SkillPointStatus.IsVisible = cost is > 0;
             SkillPointStatus.Classes.Set("hud-danger-text", shortOnPoints);
         }
-        HudTrack? comboTrack = null;
-        HudComboWindow? comboWindow = null;
-        foreach (var track in package.Plan.Tracks.OrderBy(track => track.Slot))
+        foreach (var (energy, meter) in energyViews)
         {
-            if (energyViews.TryGetValue(track.Id, out var meter) &&
-                resources.UltimateEnergy?.FirstOrDefault(curve => curve.TrackId == track.Id) is { } energy)
-            {
-                var value = SampleResource(energy.Points, time);
-                var ready = value >= energy.Max;
-                meter.Value.Text = ready ? "蓄满" : $"{value:0.#}/{energy.Max:0.#}";
-                meter.Value.Classes.Set("hud-success-text", ready);
-                meter.Bar.Value = value;
-                meter.Bar.Foreground = ready ? readyMeterBrush : meterFillBrush;
-            }
-            if (comboWindow is null)
-            {
-                comboWindow = resources.ComboWindows?.FirstOrDefault(window =>
-                    window.TrackId == track.Id && window.StartMs <= time && time < window.EndMs);
-                if (comboWindow is not null)
-                    comboTrack = track;
-            }
+            var value = SampleResource(energy.Points, time);
+            var ready = value >= energy.Max;
+            meter.Value.Text = ready ? "蓄满" : $"{value:0.#}/{energy.Max:0.#}";
+            meter.Value.Classes.Set("hud-success-text", ready);
+            meter.Bar.Value = value;
+            meter.Bar.Foreground = ready ? readyMeterBrush : meterFillBrush;
         }
-        ComboAvailability.Text = comboWindow is null ? null
-            : $"连携可用  ·  {(comboWindow.EndMs - time) / 1000.0:0.0}s  ·  {comboTrack?.Name}";
-        ComboAvailability.IsVisible = comboWindow is not null;
+        var combo = FindComboReadout(time);
+        ComboAvailability.Text = combo is { } available
+            ? $"连携可用  ·  {(available.Window.EndMs - time) / 1000.0:0.0}s  ·  {available.TrackName}"
+            : null;
+        ComboAvailability.IsVisible = combo.HasValue;
         ResourcesPanel.IsVisible = ResourceMeters.Children.Count > 0;
+    }
+
+    private ComboReadoutWindow? FindComboReadout(long time)
+    {
+        if (comboReadoutCache is { } cached && cached.StartMs <= time && time < cached.EndMs)
+            return cached.Active;
+
+        // Selection only changes at a window boundary, even when playback seeks backward.
+        var boundary = Array.BinarySearch(comboReadoutBoundaries, time);
+        var next = boundary < 0 ? ~boundary : boundary + 1;
+        var startMs = next == 0 ? long.MinValue : comboReadoutBoundaries[next - 1];
+        var endMs = next == comboReadoutBoundaries.Length ? long.MaxValue : comboReadoutBoundaries[next];
+
+        ComboReadoutWindow? active = null;
+        foreach (var entry in comboReadoutWindows)
+        {
+            if (entry.Window.StartMs > time || time >= entry.Window.EndMs)
+                continue;
+            active = entry;
+            break;
+        }
+        comboReadoutCache = (startMs, endMs, active);
+        return active;
     }
 
     private void ClearResourceViews()
@@ -368,5 +397,8 @@ public sealed partial class HudWindow
         SkillPointStatus.IsVisible = false;
         skillPointView = null;
         energyViews.Clear();
+        comboReadoutWindows = [];
+        comboReadoutBoundaries = [];
+        comboReadoutCache = null;
     }
 }

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.Buffers.Binary;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -9,6 +9,41 @@ namespace Endaxis.Hud.Desktop.Tests;
 
 public sealed class BattleRecordingSessionTests
 {
+    private static readonly int RawHeaderSize = 8 + IntPtr.Size * 2;
+
+    [AvaloniaFact]
+    public void PlainMouseMotionAllocatesNothingAndKeepsOrderWithClicks()
+    {
+        var samples = new List<CaptureSample>();
+        using var capture = new BattleInputCapture(new Window(), new Dictionary<int, string>
+        {
+            [1] = "Button0",
+        }, samples.Add, error => throw error);
+        var packet = RawPacket(0, 24);
+        var body = packet.AsSpan(RawHeaderSize);
+        BinaryPrimitives.WriteInt32LittleEndian(body[12..], 3);
+        BinaryPrimitives.WriteInt32LittleEndian(body[16..], -2);
+        capture.DecodeRawPacket(packet);
+
+        var startBytes = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++)
+            capture.DecodeRawPacket(packet);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - startBytes);
+        Assert.Empty(samples);
+
+        BinaryPrimitives.WriteUInt16LittleEndian(body, 1); // Absolute coordinates are ignored.
+        capture.DecodeRawPacket(packet);
+        BinaryPrimitives.WriteUInt16LittleEndian(body, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(body[4..], 1);
+        capture.DecodeRawPacket(packet);
+        Assert.Collection(samples,
+            motion => Assert.Equal<CapturedChange>(
+                [new("mouse", "DeltaX", 30_003), new("mouse", "DeltaY", -20_002)], motion.Changes),
+            click => Assert.Equal<CapturedChange>(
+                [new("mouse", "Button0", 1), new("mouse", "DeltaX", 3), new("mouse", "DeltaY", -2)], click.Changes));
+        Assert.True(samples[0].TimeUs <= samples[1].TimeUs);
+    }
+
     [AvaloniaFact]
     public void RawInputKeepsShortMouseTapsAndOnlyPublishesBoundKeyboardEdges()
     {
@@ -17,32 +52,40 @@ public sealed class BattleRecordingSessionTests
         {
             [1] = "Button0", ['R'] = "KeyR",
         }, samples.Add, error => throw error);
-        var packet = Marshal.AllocHGlobal(24);
-        try
-        {
-            Marshal.Copy(new byte[24], 0, packet, 24);
-            Marshal.WriteInt16(packet, 6, 'A');
-            capture.DecodePacket(1, packet);
-            Marshal.WriteInt16(packet, 6, 'R');
-            capture.DecodePacket(1, packet);
-            capture.DecodePacket(1, packet);
-            Marshal.WriteInt16(packet, 2, 1);
-            capture.DecodePacket(1, packet);
+        var keyboard = RawPacket(1, 16);
+        var keyBody = keyboard.AsSpan(RawHeaderSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(keyBody[6..], 'R');
+        capture.DecodeRawPacket(keyboard.AsSpan(0, RawHeaderSize - 1));
+        capture.DecodeRawPacket(keyboard.AsSpan(0, keyboard.Length - 1));
+        capture.DecodeRawPacket(RawPacket(2, 24));
+        Assert.Empty(samples);
 
-            Marshal.Copy(new byte[24], 0, packet, 24);
-            Marshal.WriteInt16(packet, 4, 3);
-            capture.DecodePacket(0, packet);
-            Assert.Equal(
-                [
-                    new("keyboard", "KeyR", 1), new("keyboard", "KeyR", 0),
-                    new("mouse", "Button0", 1), new("mouse", "Button0", 0),
-                ],
-                samples.Select(sample => Assert.Single(sample.Changes)));
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(packet);
-        }
+        BinaryPrimitives.WriteUInt16LittleEndian(keyBody[6..], 'A');
+        capture.DecodeRawPacket(keyboard);
+        BinaryPrimitives.WriteUInt16LittleEndian(keyBody[6..], 'R');
+        capture.DecodeRawPacket(keyboard);
+        capture.DecodeRawPacket(keyboard);
+        BinaryPrimitives.WriteUInt16LittleEndian(keyBody[2..], 1);
+        capture.DecodeRawPacket(keyboard);
+
+        var mouse = RawPacket(0, 24);
+        BinaryPrimitives.WriteUInt16LittleEndian(mouse.AsSpan(RawHeaderSize + 4), 3);
+        capture.DecodeRawPacket(mouse.AsSpan(0, mouse.Length - 1));
+        capture.DecodeRawPacket(mouse);
+        Assert.Equal(
+            [
+                new("keyboard", "KeyR", 1), new("keyboard", "KeyR", 0),
+                new("mouse", "Button0", 1), new("mouse", "Button0", 0),
+            ],
+            samples.Select(sample => Assert.Single(sample.Changes)));
+    }
+
+    private static byte[] RawPacket(int type, int bodySize)
+    {
+        var packet = new byte[RawHeaderSize + bodySize];
+        BinaryPrimitives.WriteInt32LittleEndian(packet, type);
+        BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(4), packet.Length);
+        return packet;
     }
 
     [Fact]

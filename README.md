@@ -5,11 +5,13 @@ Endaxis HUD 是一个配合 Endaxis 时间轴使用的游戏内悬浮提示工�
 ## 快速开始
 
 1. 在 Endaxis 时间轴中打开「文件 → 导出」，选择「导出 HUD 提示包」。
-2. 在 Windows 上打开解压后的构建目录，运行 `Endaxis.Hud.Desktop.exe`。也可以按下文的发布命令自行构建，生成的 Windows x64 版本需要 [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+2. 下载 Windows x64 便携包，解压后双击 `Endaxis-HUD.exe`。发布包已包含 .NET 运行时。
 3. 点击「打开提示包」，选择导出的文件。拖动顶部的方案名称可调整浮窗位置或移到另一台显示器。游戏内使用时可先将游戏设为无边框窗口模式。
 4. 点击「播放」开始。播放控件旁可切换「定时播放」和「按键练习」。右上角的「鼠标穿透」可让游戏继续接收鼠标操作。
 
 后台键鼠与 XInput 手柄输入、鼠标穿透、全局快捷键及屏幕识别目前支持 Windows。
+
+键位、布局等偏好保存在 `%LOCALAPPDATA%\Endaxis HUD\preferences.json`，倒计时参考图样保存在同目录的 `countdown-reference.json`。更换程序版本或移动 EXE 后，同一 Windows 账号会继续使用这些设置。
 
 ## 播放与练习
 
@@ -78,11 +80,16 @@ dotnet run --project src/Endaxis.Hud.Desktop -c Release --artifacts-path artifac
 
 ## 测试与构建
 
-运行自动化测试并生成 Windows x64 构建。构建输出统一放在 `artifacts/` 下。
+运行自动化测试。构建输出统一放在 `artifacts/` 下。
 
 ```powershell
 dotnet test Endaxis-HUD.slnx -c Release --artifacts-path artifacts/build
-dotnet publish src/Endaxis.Hud.Desktop -c Release -r win-x64 --self-contained false --artifacts-path artifacts/build -o artifacts/win-x64
+```
+
+在仓库根目录运行脚本即可测试并打包 Windows x64 便携版。ZIP 生成在 `artifacts/releases/`，解压后只有 `Endaxis-HUD.exe`。脚本会保留已有的同名 ZIP，请为新版本指定新的版本号。
+
+```powershell
+.\scripts\package-windows.ps1 -Version 0.1.0
 ```
 
 可用命令行从[内置样例](examples/demo-plan.json)生成提示包、检查内容并演示定时和练习流程。重复执行 `pack` 时请使用新的输出文件名。

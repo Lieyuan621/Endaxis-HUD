@@ -426,6 +426,8 @@ public sealed partial class HudWindow : Window
         lastHitAt = now;
         if (cueViews.TryGetValue(action.Id, out var view))
             view.HitStartedAt = now;
+        if (!closed && !timer.IsEnabled)
+            timer.Start();
     }
 
     private void ClearHeldInputs()
@@ -511,7 +513,7 @@ public sealed partial class HudWindow : Window
             windowsGameInput?.Start(clock);
         else
             windowsGameInput?.Stop();
-        var needsFrame = ticking || cuesAnimating || uiAnimating;
+        var needsFrame = (ticking && mode == HudPlaybackMode.Timed) || cuesAnimating || uiAnimating;
         if (timer.IsEnabled != needsFrame)
         {
             if (needsFrame)

@@ -31,7 +31,7 @@ public sealed class HudDesktopPreferencesTests
             Assert.Equal(preferences.Normalize(), store.Load());
 
             File.WriteAllText(path, """
-                {"hudOpacity":1,"startDelaySeconds":3,"showStatusEffects":false,"windowBounds":{"x":-300,"y":40,"width":950,"height":280,"autoHeight":false}}
+                {"hudOpacity":1,"startDelaySeconds":3,"windowBounds":{"x":-300,"y":40,"width":950,"height":280,"autoHeight":false}}
                 """);
             var upgraded = store.Load();
             Assert.Equal(0.5, upgraded.HudOpacity);
@@ -44,7 +44,7 @@ public sealed class HudDesktopPreferencesTests
             File.WriteAllText(path, "{\"secondsAhead\":");
             Assert.Equal(new HudDesktopPreferences(), store.Load());
 
-            File.WriteAllText(path, """{"cueHeight":1,"labelIndex":2,"motionEnabled":false}""");
+            File.WriteAllText(path, """{"cueHeight":1,"labelIndex":2}""");
             Assert.Equal(65, store.Load().CueRowHeight);
             File.WriteAllText(path, """{"cueHeight":2,"labelIndex":0}""");
             Assert.Equal(94, store.Load().CueRowHeight);
