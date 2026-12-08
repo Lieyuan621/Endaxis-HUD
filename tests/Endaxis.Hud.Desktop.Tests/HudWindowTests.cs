@@ -373,6 +373,42 @@ public sealed class HudWindowTests
     }
 
     [AvaloniaFact]
+    public void CompactHudKeepsTheCountdownAndNextActionNearTheGate()
+    {
+        var clock = new ManualClock();
+        var window = new HudWindow(clock);
+        window.Show();
+        try
+        {
+            using var plan = MakePackage();
+            Assert.True(window.TryLoad(plan));
+            Dispatcher.UIThread.RunJobs();
+            Find<CheckBox>(window, "CompactInput").IsChecked = true;
+            Click(window, "PlayButton");
+            Dispatcher.UIThread.RunJobs();
+
+            var compact = Find<Canvas>(window, "CompactPlaybackSummary");
+            Assert.True(compact.IsEffectivelyVisible);
+            Assert.False(Find<Border>(window, "PlaybackSummary").IsEffectivelyVisible);
+            Assert.Equal("开播 2.0s", Find<TextBlock>(window, "CompactCueClock").Text);
+            Assert.Equal("准备战技", Find<TextBlock>(window, "CompactCueAction").Text);
+            Assert.Equal("1", Find<TextBlock>(window, "CompactCueKey").Text);
+            Assert.InRange(Math.Abs(Canvas.GetLeft(Find<Grid>(window, "CompactCueReadout")) -
+                Canvas.GetLeft(Find<Border>(window, "CueGate"))), 0, 28);
+
+            clock.Now = 2_250;
+            window.RenderPlayback();
+            Assert.DoesNotContain("开播", Find<TextBlock>(window, "CompactCueClock").Text);
+            Assert.Equal("结束连携", Find<TextBlock>(window, "CompactCueAction").Text);
+            Assert.Equal("E", Find<TextBlock>(window, "CompactCueKey").Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void PlaybackWidthCentersTheHudAndRestoresTheSavedChoice()
     {
         var path = Path.GetTempFileName();
@@ -523,11 +559,33 @@ public sealed class HudWindowTests
             var upcoming = Assert.IsType<StackPanel>(keycap.Parent);
             var offset = Assert.Single(Assert.IsType<TransformGroup>(upcoming.RenderTransform).Children.OfType<TranslateTransform>());
             var before = offset.X;
+            Press(window, Key.Z);
+            Assert.Equal(0, battleKey.BoxShadow.Count);
             Press(window, Key.D2);
             Assert.Equal(0, feedback.Opacity);
+            Assert.Equal(1, battleKey.BoxShadow.Count);
+            var outline = battleKey.BoxShadow[0];
+            Assert.Equal(Color.Parse("#FF9C8F"), outline.Color);
+            Assert.True(outline.Spread > 0);
+            Assert.Equal(1, battleKey.Opacity);
+            Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(battleKey.BorderBrush).Color);
+            Assert.Equal(0, keycap.BoxShadow.Count);
+            Assert.Equal("准备战技", Find<TextBlock>(window, "ActionName").Text);
+            clock.Now += 60;
+            window.RenderPlayback();
+            Assert.Equal(outline.Color, battleKey.BoxShadow[0].Color);
+            clock.Now += 130;
+            window.RenderPlayback();
+            Assert.InRange(battleKey.BoxShadow[0].Color.A, 1, 254);
+            clock.Now += 110;
+            window.RenderPlayback();
+            Assert.Equal(0, battleKey.BoxShadow.Count);
 
+            Press(window, Key.D2);
+            Assert.Equal(1, battleKey.BoxShadow.Count);
             Press(window, Key.D1);
             Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
+            Assert.Equal(0, battleKey.BoxShadow.Count);
             Assert.True(feedback.Opacity > 0);
             var ring = Assert.Single(battleCue.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(),
                 control => control.Classes.Contains("hud-hit-ring"));
@@ -537,12 +595,12 @@ public sealed class HudWindowTests
             Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(marker.BorderBrush).Color);
             Assert.Equal(Color.Parse("#90EE90"), Assert.IsAssignableFrom<ISolidColorBrush>(battleKey.BorderBrush).Color);
             Assert.Equal(before, offset.X);
-            clock.Now = 140;
+            clock.Now += 140;
             window.RenderPlayback();
             Assert.True(offset.X < before - 1,
                 $"Cue X before {before:0.00}, after {offset.X:0.00}, attached {upcoming.Parent is not null}");
 
-            clock.Now = 450;
+            clock.Now += 310;
             window.RenderPlayback();
             Assert.DoesNotContain(ring, battleCue.GetVisualDescendants());
             Assert.Contains(battleCue.GetVisualDescendants().OfType<Border>(),
@@ -551,12 +609,63 @@ public sealed class HudWindowTests
             Press(window, Key.E);
             Assert.Equal("已完成", Find<TextBlock>(window, "ActionName").Text);
             Assert.True(feedback.Opacity > 0);
-            clock.Now = 900;
+            clock.Now += 450;
             window.RenderPlayback();
             Assert.Equal(0, feedback.Opacity);
             Click(window, "ResetButton");
             Assert.DoesNotContain(strip.GetVisualDescendants().OfType<Border>(),
                 border => border.Classes.Contains("hud-cue-confirmed") && border.IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void UltimateHoldShowsProgressAndClearsOnReleaseOrConfirmation()
+    {
+        var clock = new ManualClock();
+        var window = new HudWindow(clock);
+        window.Show();
+        try
+        {
+            using var plan = MakePackage(extraActions: """
+                ,{"id":"hold","trackId":"op","type":"ultimate","name":"终结技","startMs":0,"endMs":100}
+                """);
+            Assert.True(window.TryLoad(plan));
+            Dispatcher.UIThread.RunJobs();
+            SelectMode(window, HudPlaybackMode.Practice);
+            Click(window, "PlayButton");
+            Press(window, Key.D1);
+            var strip = Find<Canvas>(window, "CueStrip");
+            var cue = Assert.Single(strip.GetVisualDescendants().OfType<Border>(),
+                cap => cap.Child is TextBlock { Text: "1 (Hold)" });
+            var ultimate = Assert.IsType<StackPanel>(cue.Parent);
+            IEnumerable<Avalonia.Controls.Shapes.Path> Rings() => ultimate.GetVisualDescendants()
+                .OfType<Avalonia.Controls.Shapes.Path>().Where(path => path.Classes.Contains("hud-hold-progress"));
+
+            window.RaiseEvent(new KeyEventArgs { Key = Key.D1, RoutedEvent = InputElement.KeyDownEvent });
+            clock.Now = 100;
+            window.RenderPlayback();
+            var firstArc = Assert.Single(Rings()).Data;
+            Assert.NotNull(firstArc);
+            clock.Now = 150;
+            window.RenderPlayback();
+            Assert.NotSame(firstArc, Assert.Single(Rings()).Data);
+            window.RaiseEvent(new KeyEventArgs { Key = Key.D1, RoutedEvent = InputElement.KeyUpEvent });
+            Assert.Empty(Rings());
+            Assert.Equal("终结技", Find<TextBlock>(window, "ActionName").Text);
+
+            window.RaiseEvent(new KeyEventArgs { Key = Key.D1, RoutedEvent = InputElement.KeyDownEvent });
+            clock.Now = 250;
+            window.RenderPlayback();
+            Assert.Single(Rings());
+            clock.Now = 350;
+            window.RaiseEvent(new KeyEventArgs { Key = Key.D1, RoutedEvent = InputElement.KeyUpEvent });
+            Assert.Empty(Rings());
+            Assert.Equal("结束连携", Find<TextBlock>(window, "ActionName").Text);
+            Assert.True(Find<Border>(window, "HitGlow").Opacity > 0);
         }
         finally
         {

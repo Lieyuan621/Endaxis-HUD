@@ -19,6 +19,7 @@ public sealed partial class HudWindow
         public Border? ConfirmationBadge { get; set; }
         public long? HitStartedAt { get; set; }
         public Ellipse? HitRing { get; set; }
+        public ShapePath? HoldRing { get; set; }
         public double? PracticeTarget { get; set; }
         public MotionTween? PracticeTween { get; set; }
     }
@@ -268,7 +269,9 @@ public sealed partial class HudWindow
             view.HitStartedAt = null;
         view.Marker.BorderBrush = practiceTarget ? activeCueBrush : ElementBrush(cue.Action);
         view.Marker.Classes.Set("hud-emphasis", flashed || practiceTarget || cue.IsUpcoming);
-        return AnimateHit(view, hitProgress);
+        var hitAnimating = AnimateHit(view, hitProgress);
+        var missAnimating = AnimatePracticeMiss(view, cue.Action.Id, practiceTarget, now);
+        return hitAnimating || missAnimating;
     }
 
     private void BuildResourceViews()

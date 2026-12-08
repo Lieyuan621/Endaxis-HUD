@@ -18,6 +18,7 @@
           <Binding ElementName="HeaderControls" Path="IsVisible" />
           <Binding ElementName="HeaderNotices" Path="IsVisible" />
           <Binding ElementName="PlaybackSummary" Path="IsVisible" />
+          <Binding ElementName="CompactPlaybackSummary" Path="IsVisible" />
         </MultiBinding>
       </Border.IsVisible>
       <StackPanel>
@@ -239,6 +240,16 @@
             </Border>
           </Grid>
         </Border>
+        <Canvas x:Name="CompactPlaybackSummary" Height="24" IsVisible="False"
+                IsHitTestVisible="False" ClipToBounds="True">
+          <Grid x:Name="CompactCueReadout" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Height="24">
+            <TextBlock x:Name="CompactCueClock" Classes="hud-caption hud-number hud-status" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" x:Name="CompactCueKey" Classes="hud-caption hud-number"
+                       FontWeight="SemiBold" MaxWidth="136" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" x:Name="CompactCueAction" Classes="hud-caption"
+                       VerticalAlignment="Center" />
+          </Grid>
+        </Canvas>
       </StackPanel>
     </Border>
     <Canvas x:Name="CueStrip" Classes="hud-gutter" Height="66" ClipToBounds="True"

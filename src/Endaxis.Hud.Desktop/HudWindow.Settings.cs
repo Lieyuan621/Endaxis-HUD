@@ -103,6 +103,7 @@ public sealed partial class HudWindow
         var opacity = (byte)Math.Round(preferences.HudOpacity * 255);
         CueStrip.Background = new SolidColorBrush(Color.FromArgb(opacity, color.R, color.G, color.B));
         PlaybackSummary.IsVisible = package is not null && !preferences.CompactMode;
+        CompactPlaybackSummary.IsVisible = package is not null && preferences.CompactMode;
         UpdateHeaderControlsVisibility();
     }
 

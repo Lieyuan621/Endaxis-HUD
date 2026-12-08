@@ -86,6 +86,9 @@ public sealed partial class HudWindow : Window
                 else
                 {
                     Confirm(player.SampleHeldAttack());
+                    if (!timer.IsEnabled && state.Mode == HudPlaybackMode.Practice &&
+                        PendingUltimateHold(state.NextAction) is not null)
+                        timer.Start();
                 }
             }
         };
@@ -415,9 +418,18 @@ public sealed partial class HudWindow : Window
     {
         if (player is not { } current)
             return;
-        Confirm(input.Pressed is { } pressed
+        var match = input.Pressed is { } pressed
             ? current.SetAttackHeld(pressed, input.Timestamp)
-            : current.Match(input.Input, input.Timestamp, input.PressedAt));
+            : current.Match(input.Input, input.Timestamp, input.PressedAt);
+        if (match is not null)
+            Confirm(match);
+        else if (preferences.Mode == HudPlaybackMode.Practice && input.Pressed != false &&
+            current.Snapshot() is { IsPlaying: true, NextAction: { } expected })
+        {
+            practiceMiss = (expected.Id, clock.GetTimestamp());
+            if (!closed && !timer.IsEnabled)
+                timer.Start();
+        }
     }
 
     private void ClearKeyboardInputs()
@@ -430,6 +442,7 @@ public sealed partial class HudWindow : Window
     {
         if (action is null)
             return;
+        practiceMiss = null;
         var now = clock.GetTimestamp();
         lastHitAt = now;
         if (cueViews.TryGetValue(action.Id, out var view))
@@ -440,6 +453,7 @@ public sealed partial class HudWindow : Window
 
     private void ClearHeldInputs()
     {
+        practiceMiss = null;
         keyboard.Reset();
         ResetLocalControls();
         controller.Reset();
@@ -547,6 +561,17 @@ public sealed partial class HudWindow : Window
             : waiting ? $"{snapshot!.Value.WaitRemainingMs / 1000.0:0.0}s"
             : action is not null ? $"{Math.Max(0, action.StartMs - snapshot!.Value.PositionMs) / 1000.0:0.0}s" : "—";
         ClockLabel.Text = waiting ? "开播倒计时" : mode == HudPlaybackMode.Practice ? "练习进度" : "距下一组";
+        var compact = CompactPlaybackSummary.IsVisible;
+        var key = action is not null && (mode == HudPlaybackMode.Practice || compact)
+            ? OperationKeyLabel(action)
+            : null;
+        if (compact)
+        {
+            CompactCueClock.Text = waiting ? $"开播 {ClockValue.Text}" : ClockValue.Text;
+            CompactCueKey.Text = key;
+            CompactCueKey.IsVisible = !string.IsNullOrEmpty(key);
+            CompactCueAction.Text = ActionName.Text;
+        }
         if (snapshot is not { } state || player is not { } playback)
         {
             TimelineStatus.Text = null;
@@ -556,7 +581,6 @@ public sealed partial class HudWindow : Window
         var phase = PlaybackStatus(state);
         if (mode == HudPlaybackMode.Practice)
         {
-            var key = action is not null ? OperationKeyLabel(action) : null;
             TimelineStatus.Text = string.IsNullOrEmpty(key) ? phase : $"{phase} · 按 {key}";
         }
         else
@@ -624,6 +648,12 @@ public sealed partial class HudWindow : Window
         UpdateCueHeightControls(rowHeight);
         LayoutCueDividers(frame.RowCount - 1, rowHeight);
         Canvas.SetLeft(CueGate, frame.GateX);
+        if (CompactPlaybackSummary.IsVisible)
+        {
+            var left = Math.Max(8, frame.GateX - 16);
+            Canvas.SetLeft(CompactCueReadout, left);
+            CompactCueReadout.Width = Math.Min(340, Math.Max(0, CueStrip.Bounds.Width - left - 8));
+        }
         var timedPosition = snapshot is { Mode: HudPlaybackMode.Timed } timed ? (long?)timed.PositionMs : null;
         CueGate.IsVisible = timedPosition.HasValue;
         CueGate.Opacity = layoutOpacity;
@@ -665,6 +695,7 @@ public sealed partial class HudWindow : Window
             Canvas.SetTop(view.Root, CueTopInset * frame.Scale + cue.Row * rowHeight);
             view.Root.Opacity = layoutOpacity * cueOpacity;
             animating |= UpdateCueView(view, cue, practiceTarget, now, frame.Scale);
+            animating |= RenderHoldRing(view, CueHoldProgress(cue.Action, snapshot, practiceTarget, now));
         }
         expiredCueIds.Clear();
         foreach (var id in cueViews.Keys)

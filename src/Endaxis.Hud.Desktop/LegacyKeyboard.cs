@@ -19,6 +19,13 @@ internal sealed class LegacyKeyboard(Action<LegacyHudInput> emit, long timestamp
 
     private static long SkillHoldTicks(long timestampFrequency) => (long)Math.Ceiling(timestampFrequency * 0.2);
 
+    public (long Start, long End)? PendingSkillHold(int slot)
+    {
+        var index = slot - 1;
+        return (uint)index < (uint)ultimateEmitted.Length && !ultimateEmitted[index] &&
+            pressedAt[index] is { } start ? (start, start + hold) : null;
+    }
+
     public void Set(LegacyKey key, bool pressed, long at)
     {
         var index = (int)key;

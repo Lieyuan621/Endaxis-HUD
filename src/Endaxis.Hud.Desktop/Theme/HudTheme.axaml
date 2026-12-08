@@ -3,6 +3,7 @@
   <Styles.Resources>
     <Color x:Key="HudPanelColor">#18181C</Color>
     <Color x:Key="HudAccentColor">#FFD700</Color>
+    <Color x:Key="HudPracticeMissColor">#FF9C8F</Color>
     <SolidColorBrush x:Key="HudPanelBrush" Color="{StaticResource HudPanelColor}" />
     <SolidColorBrush x:Key="HudAccentBrush" Color="{StaticResource HudAccentColor}" />
     <SolidColorBrush x:Key="HudTextBrush" Color="#F0F0F0" />
